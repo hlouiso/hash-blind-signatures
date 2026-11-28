@@ -15,16 +15,7 @@ use binius_core::word::Word;
 use binius_frontend::{CircuitBuilder, Wire};
 
 /// The SHA-256 initial hash value.
-pub const SHA256_IV: [u32; 8] = [
-    0x6a09_e667,
-    0xbb67_ae85,
-    0x3c6e_f372,
-    0xa54f_f53a,
-    0x510e_527f,
-    0x9b05_688c,
-    0x1f83_d9ab,
-    0x5be0_cd19,
-];
+pub use blind_signatures_native::hashes::SHA256_IV;
 
 /// A value below 2^32, fixed at build time or carried by a wire.
 #[derive(Clone, Copy)]

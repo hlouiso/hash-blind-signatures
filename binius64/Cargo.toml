@@ -16,6 +16,7 @@ path = "src/bin/blindsig.rs"
 bench = false
 
 [dependencies]
+blind-signatures-native = { path = "../native" }
 binius-alloc     = { git = "https://github.com/binius-zk/binius64.git", rev = "487127b4af96f5d0c0bf2c960fcd0c706ef13b11" }
 binius-circuits  = { git = "https://github.com/binius-zk/binius64.git", rev = "487127b4af96f5d0c0bf2c960fcd0c706ef13b11" }
 binius-core      = { git = "https://github.com/binius-zk/binius64.git", rev = "487127b4af96f5d0c0bf2c960fcd0c706ef13b11" }

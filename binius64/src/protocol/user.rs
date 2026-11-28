@@ -12,12 +12,7 @@ use crate::xmss::XmssSignature;
 
 use super::{BlindSigError, BlindSignature};
 
-#[derive(Debug, Clone)]
-pub struct UserState {
-    pub opening: CommitmentOpening,
-    pub com: HmCommitment,
-}
-
+pub use blind_signatures_native::serialize::UserState;
 pub struct User {
     rng: StdRng,
     setup: Arc<ProverSetup>,

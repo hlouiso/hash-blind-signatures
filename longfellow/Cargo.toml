@@ -1,0 +1,20 @@
+[package]
+name = "blind-longfellow"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+anyhow = "1"
+blind-signatures-native = { path = "../native" }
+longfellow-zk = { git = "https://github.com/longfellow-zk/longfellow-zk.git", rev = "80ed72e3cb505952a7e027aa2ee98aec7fded952", default-features = false, features = ["compiler", "prover", "verifier"] }
+rand = "0.10"
+sha2 = "0.11"
+
+[dev-dependencies]
+hex = "0.4"
+serde_json = "1"
+
+[[bench]]
+name = "bench"
+harness = false

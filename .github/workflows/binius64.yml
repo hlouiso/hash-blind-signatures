@@ -3,9 +3,9 @@ name: binius64
 on:
   push:
     branches: [main]
-    paths: ['binius64/**', '.github/workflows/binius64.yml']
+    paths: ['binius64/**', 'native/**', '.github/workflows/binius64.yml']
   pull_request:
-    paths: ['binius64/**', '.github/workflows/binius64.yml']
+    paths: ['binius64/**', 'native/**', '.github/workflows/binius64.yml']
   workflow_dispatch:
 
 jobs:
@@ -28,7 +28,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             binius64/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('binius64/Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('binius64/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
 
       - name: cargo check

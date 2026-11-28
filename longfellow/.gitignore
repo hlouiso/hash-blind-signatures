@@ -12,3 +12,10 @@ commitment.bin
 user_state.bin
 xmss_sig.bin
 blind_sig.bin
+
+/target/
+slh_sig.bin
+signer_cache.bin
+signer.lock
+xmss.lfc3
+slh.lfc3-bundle

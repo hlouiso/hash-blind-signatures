@@ -396,6 +396,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "blind-signatures-native"
+version = "0.1.0"
+dependencies = [
+ "rand",
+ "rayon",
+ "sha2",
+ "sha3 0.11.0",
+]
+
+[[package]]
 name = "blind-xmss-binius64"
 version = "0.1.0"
 dependencies = [
@@ -421,6 +431,7 @@ dependencies = [
  "binius-utils",
  "binius-verifier",
  "blake3",
+ "blind-signatures-native",
  "bytes",
  "digest",
  "hex",

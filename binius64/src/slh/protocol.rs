@@ -27,11 +27,11 @@ use binius_verifier::transcript::VerifierTranscript;
 use rand::rngs::StdRng;
 use rand::{CryptoRng, Rng, SeedableRng};
 
-use super::commit::{COMMIT_INOUTS, ShaCommitGadget, message_hash, sample_commitment_for_digest};
+use super::commit::{COMMIT_INOUTS, ShaCommitGadget, message_hash};
 use super::gadget::{SLH_INOUTS, SlhVerifyGadget, slh_public_words};
 use super::native::{Node, SlhSignature};
 use super::params::SlhParams;
-use crate::commitment::{GhashElement, HmCommitment, N_NONCE, N_Y};
+use crate::commitment::HmCommitment;
 use crate::gadgets::bytes32_to_words;
 use crate::protocol::FS_NONCE_BYTES;
 use crate::salted_zk::verify_salted;
@@ -48,18 +48,15 @@ fn proof_label(p: &SlhParams, n_signers: usize) -> Vec<u8> {
     if n_signers == 1 {
         format!("blind-{}-sha256-binius64-v2-salted-ghash", p.name).into_bytes()
     } else {
-        format!("blind-{}-sha256-binius64-multisig-n{n_signers}-v1-salted-ghash", p.name)
-            .into_bytes()
+        format!(
+            "blind-{}-sha256-binius64-multisig-n{n_signers}-v1-salted-ghash",
+            p.name
+        )
+        .into_bytes()
     }
 }
 
-/// An SLH-DSA public key, PK.seed || PK.root.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SlhPublicKey {
-    pub pk_seed: Node,
-    pub pk_root: Node,
-}
-
+pub use blind_signatures_native::slh::serialize::{SlhPublicKey, SlhUserState, slh_commit};
 pub struct SlhSetup {
     pub params: SlhParams,
     pub circuit: Circuit,
@@ -120,20 +117,20 @@ pub fn build_slh_prover_setup_multi(
     Ok((setup, zk_prover))
 }
 
-pub fn build_slh_verifier_multi(
-    p: SlhParams,
-    n_signers: usize,
-) -> anyhow::Result<BlindZkVerifier> {
+pub fn build_slh_verifier_multi(p: SlhParams, n_signers: usize) -> anyhow::Result<BlindZkVerifier> {
     let (_setup, cs) = build_circuit(p, n_signers)?;
     build_verifier(cs)
 }
 
 /// The public inputs in circuit order.
 pub fn slh_public_inputs(msg: &[u8], pk_seed: &Node, pk_root: &Node) -> Vec<Word> {
-    slh_public_inputs_multi(msg, &[SlhPublicKey {
-        pk_seed: *pk_seed,
-        pk_root: *pk_root,
-    }])
+    slh_public_inputs_multi(
+        msg,
+        &[SlhPublicKey {
+            pk_seed: *pk_seed,
+            pk_root: *pk_root,
+        }],
+    )
 }
 
 /// The public inputs in circuit order: m_hat, then each signer's words.
@@ -145,15 +142,6 @@ pub fn slh_public_inputs_multi(msg: &[u8], pks: &[SlhPublicKey]) -> Vec<Word> {
     }
     assert_eq!(out.len(), n_inout_slh(pks.len()));
     out
-}
-
-/// What the user keeps between the two rounds.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SlhUserState {
-    /// m_hat, the tagged SHA-256 digest of the document.
-    pub digest: [u8; N_Y],
-    pub com: HmCommitment,
-    pub r: [GhashElement; N_NONCE],
 }
 
 pub struct SlhUser {
@@ -212,7 +200,10 @@ impl SlhUser {
         pks: &[SlhPublicKey],
         sigs: &[SlhSignature],
     ) -> anyhow::Result<Vec<u8>> {
-        let state = self.state.as_ref().ok_or_else(|| anyhow::anyhow!("commit before prove"))?;
+        let state = self
+            .state
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("commit before prove"))?;
         let s = &self.setup;
         let n = s.n_signers();
         anyhow::ensure!(
@@ -222,10 +213,14 @@ impl SlhUser {
             sigs.len()
         );
         for (i, sig) in sigs.iter().enumerate() {
-            anyhow::ensure!(sig.has_shape(&s.params), "invalid SLH-DSA signature shape (signer {i})");
+            anyhow::ensure!(
+                sig.has_shape(&s.params),
+                "invalid SLH-DSA signature shape (signer {i})"
+            );
         }
         let mut filler = s.circuit.new_witness_filler();
-        s.commit.populate_digest(&mut filler, &state.digest, &state.com, &state.r);
+        s.commit
+            .populate_digest(&mut filler, &state.digest, &state.com, &state.r);
         for ((gadget, pk), sig) in s.slh.iter().zip(pks).zip(sigs) {
             gadget.populate(&mut filler, sig);
             for (wire, word) in gadget
@@ -248,14 +243,6 @@ impl SlhUser {
             .prove(&value_vec, &mut self.rng, &mut transcript)?;
         Ok(transcript.finalize())
     }
-}
-
-/// The user's first round without a prover setup, for a caller that proves
-/// in another process.
-pub fn slh_commit(rng: &mut impl Rng, msg: &[u8]) -> SlhUserState {
-    let digest = message_hash(msg);
-    let (com, r) = sample_commitment_for_digest(rng, &digest);
-    SlhUserState { digest, com, r }
 }
 
 pub struct SlhVerifier {

@@ -12,12 +12,13 @@ instantiations differ in the proof system underneath:
 
 | Directory | Proof system | Hash | Language | Notes |
 |---|---|---|---|---|
-| [`binius64/`](binius64/) | [Binius64](https://github.com/binius-zk/binius64) | SHA-256 | Rust | Fastest; also implements the blind **multi-signature** |
-| [`longfellow/`](longfellow/) | [Longfellow ZK](https://github.com/google/longfellow-zk) | SHA-256 | C++ | Smallest proofs |
+| [`binius64/`](binius64/) | [Binius64](https://github.com/binius-zk/binius64) | SHA-256 | Rust | Single-signer and blind **multi-signature** modes |
+| [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 | Rust | Single-signer XMSS and SLH-DSA |
 | [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 | C/C++ | |
 
-Each directory is self-contained, with its own build system, tests, benchmarks
-and README. Measured sizes and timings are in the paper.
+Each backend has its own build, tests and benchmark. Binius64 and Longfellow
+share native issuance in the sibling `native/` crate. The paper reports the
+C++ Longfellow v1 measurements. The Rust v2 results are in the [Longfellow README](longfellow/README.md#benchmarks).
 
 > ⚠️ Research/educational code. Not suitable for production use.
 
@@ -52,7 +53,7 @@ blindsig verify <msg_file>   # verifier: [PASS]
 - `--stateless` uses SLH-DSA-128-24 (SP 800-230): SHAKE in `voleith/`, SHA2 in
   the other two. `sign` writes `slh_sig.bin` and never rewrites the key.
 
-The XMSS tree has the fixed height 24: a key issues 2^24 one-time signatures,
+The default XMSS tree has height 24 and issues 2^24 one-time signatures,
 the lifetime of SLH-DSA-128-24.
 
 `-d, --dir <path>` keeps the artefacts out of the working directory.
@@ -68,25 +69,23 @@ SLH-DSA keys and there is no epoch to keep in lockstep.
 | Directory | Build the CLI | Binary |
 |---|---|---|
 | `binius64/` | `cargo build --release --bin blindsig` | `target/release/blindsig` |
-| `longfellow/` | `cmake --build build -j` | `build/blindsig` |
+| `longfellow/` | `cargo build --release --locked --bin blindsig` | `target/release/blindsig` |
 | `voleith/` | `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j` | `build/blindsig` |
 
 ## Benchmarks
 
-One command per implementation reproduces every figure that implementation contributes to the paper:
+Run each benchmark from its implementation directory.
 
 | Directory | Command | Also produces |
 |---|---|---|
 | `binius64/` | `RUSTFLAGS="-C target-cpu=native" RAYON_NUM_THREADS=8 BENCH_MULTI_ITERS=10 cargo bench --bench bench --locked` | the multi-signature sweep |
-| `longfellow/` | `./build/bench [iters]` | |
+| `longfellow/` | `RUSTFLAGS="-C target-cpu=native" RAYON_NUM_THREADS=8 cargo bench --locked --bench bench -- 10` | Rust v2 setup, witness, proof and verification timings |
 | `voleith/` | `./build/bench [iters]` | default: 10 iterations |
 
-The same binaries benchmark the stateless variant with `--stateless`, as in
-`blindsig keygen`: `./build/bench --stateless [iters]` in `longfellow/` and
-`voleith/`, and
-`cargo bench --bench bench -- --stateless` in `binius64/`. There, adding
-`multi` runs the stateless multi-signature sweep, with the environment
-variables `BENCH_MIN_SIGNERS`, `BENCH_MAX_SIGNERS` and `BENCH_MULTI_ITERS`.
+For stateless SLH, use `cargo bench --locked --bench bench -- --stateless` in
+either Rust backend and `./build/bench --stateless [iters]` in `voleith/`.
+In Binius64, adding `multi` runs the stateless multi-signature sweep with
+`BENCH_MIN_SIGNERS`, `BENCH_MAX_SIGNERS` and `BENCH_MULTI_ITERS`.
 
 ## License
 

@@ -4,11 +4,9 @@
 //!
 //!   cargo run --offline --release --example xmss_kat
 //!
-//! Both implementations define the same instance (`src/ts_xmss`,
-//! `longfellow/src/sha.h`) and derive keys from a seed the same way, so the
-//! vectors check every hash, the key derivation and verification across them.
-//! They also share the tagged SHA-256 commitment (`src/commitment.rs`,
-//! `longfellow/src/commitment.h`), which the `commitment` vectors check.
+//! Both Rust backends consume the native XMSS and commitment crate. These
+//! vectors fix the byte representations for independent circuit checks. The
+//! scheme label records the original Binius64 and C++ sources used to establish them.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
