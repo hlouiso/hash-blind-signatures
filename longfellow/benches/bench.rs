@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail, ensure};
-use blind_longfellow::{PublicKey, Scheme, Setup, Signature};
+use blind_longfellow::{MAX_SIGNERS, MultiSetup, PublicKey, Scheme, Setup, Signature};
 use blind_signatures_native::{
     slh::{native::SlhKey, params::SLH_DSA_SHA2_128_24 as SLH},
     xmss::XmssKeyPair,
@@ -13,10 +13,13 @@ enum Signer {
 fn main() -> Result<()> {
     let mut scheme = Scheme::Xmss;
     let mut iterations = None;
-    for arg in std::env::args().skip(1) {
+    let mut signers = 1usize;
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
         match arg.as_str() {
             "--stateless" => scheme = Scheme::Slh,
             "--bench" => {}
+            "--signers" => signers = args.next().context("missing signer count")?.parse()?,
             n if iterations.is_none() => {
                 iterations = Some(n.parse::<usize>().context("expected iteration count")?)
             }
@@ -28,51 +31,74 @@ fn main() -> Result<()> {
         count > 0 && (scheme == Scheme::Slh || count <= 1024),
         "invalid iteration count for benchmark key"
     );
-    let t = Instant::now();
-    let setup = Setup::compile(scheme)?;
-    println!(
-        "{scheme:?}  inputs/wires/terms {:?}  archive {} bytes  compile+encode {:.3} s",
-        setup.geometry(),
-        setup.encode().len(),
-        t.elapsed().as_secs_f64()
+    ensure!(
+        (1..=MAX_SIGNERS).contains(&signers),
+        "expected 1 to {MAX_SIGNERS} signers"
     );
-    let t = Instant::now();
-    let cached = Setup::load(scheme, setup.encode())?;
-    let load = t.elapsed();
-    let t = Instant::now();
-    let verifier = cached.verifier()?;
-    let verify_setup = t.elapsed();
-    let t = Instant::now();
-    let prover = setup.prover()?;
-    println!(
-        "archive load {:.3} s  warm verifier {:.3} s  warm prover {:.3} s  committed cells {}",
-        load.as_secs_f64(),
-        verify_setup.as_secs_f64(),
-        t.elapsed().as_secs_f64(),
-        verifier.committed_cells()
-    );
-    let t = Instant::now();
-    let (mut signer, pk) = match scheme {
-        Scheme::Xmss => {
-            let seed = rand::random();
-            let k = XmssKeyPair::generate_from_seed(&rand::random(), &seed, 10);
-            let pk = PublicKey::Xmss {
-                root: k.root,
-                seed,
-                height: 10,
-            };
-            (Signer::Xmss(k), pk)
-        }
-        Scheme::Slh => {
-            let seed = rand::random();
-            let k = SlhKey::keygen_internal(SLH, &rand::random(), &rand::random(), &seed);
-            let pk = PublicKey::Slh {
-                seed,
-                root: k.pk_root,
-            };
-            (Signer::Slh(k), pk)
-        }
+    let (prover, verifier) = if signers == 1 {
+        let t = Instant::now();
+        let setup = Setup::compile(scheme)?;
+        println!(
+            "{scheme:?}  inputs/wires/terms {:?}  archive {} bytes  compile+encode {:.3} s",
+            setup.geometry(),
+            setup.encode().len(),
+            t.elapsed().as_secs_f64()
+        );
+        let t = Instant::now();
+        let cached = Setup::load(scheme, setup.encode())?;
+        let load = t.elapsed();
+        let t = Instant::now();
+        let verifier = cached.verifier()?;
+        let verify_setup = t.elapsed();
+        let t = Instant::now();
+        let prover = setup.prover()?;
+        println!(
+            "archive load {:.3} s  warm verifier {:.3} s  warm prover {:.3} s  committed cells {}",
+            load.as_secs_f64(),
+            verify_setup.as_secs_f64(),
+            t.elapsed().as_secs_f64(),
+            verifier.committed_cells()
+        );
+
+        (prover, verifier)
+    } else {
+        let t = Instant::now();
+        let prover = MultiSetup::compile(scheme, signers)?.prover()?;
+        let ps = t.elapsed();
+        let t = Instant::now();
+        let verifier = MultiSetup::compile(scheme, signers)?.verifier()?;
+        println!(
+            "{scheme:?} {signers} signers  prover setup {:.3} s  verifier setup {:.3} s  committed cells {}",
+            ps.as_secs_f64(),
+            t.elapsed().as_secs_f64(),
+            verifier.committed_cells()
+        );
+        (prover, verifier)
     };
+    let t = Instant::now();
+    let shared_seed = rand::random();
+    let (mut issuers, keys): (Vec<_>, Vec<_>) = (0..signers)
+        .map(|_| match scheme {
+            Scheme::Xmss => {
+                let k = XmssKeyPair::generate_from_seed(&rand::random(), &shared_seed, 10);
+                let pk = PublicKey::Xmss {
+                    root: k.root,
+                    seed: shared_seed,
+                    height: 10,
+                };
+                (Signer::Xmss(k), pk)
+            }
+            Scheme::Slh => {
+                let seed = rand::random();
+                let k = SlhKey::keygen_internal(SLH, &rand::random(), &rand::random(), &seed);
+                let pk = PublicKey::Slh {
+                    root: k.pk_root,
+                    seed,
+                };
+                (Signer::Slh(k), pk)
+            }
+        })
+        .unzip();
     println!("keygen {:.3} s", t.elapsed().as_secs_f64());
     let doc: Vec<u8> = (0..10240).map(|i| i as u8).collect();
     let mut totals = [0.0; 6];
@@ -85,27 +111,28 @@ fn main() -> Result<()> {
         totals[0] += t.elapsed().as_secs_f64();
         let t = Instant::now();
         let d = scheme.tags().com_digest(&com);
-        let xmss;
-        let slh;
-        let sig = match &mut signer {
-            Signer::Xmss(key) => {
-                xmss = key.sign(&mut rand::rng(), &d)?;
-                Signature::Xmss(&xmss)
+        let mut xmss = Vec::new();
+        let mut slh = Vec::new();
+        for signer in &mut issuers {
+            match signer {
+                Signer::Xmss(key) => xmss.push(key.sign(&mut rand::rng(), &d)?),
+                Signer::Slh(key) => slh.push(key.sign(&d, Some(&rand::random())).to_bytes()),
             }
-            Signer::Slh(key) => {
-                slh = key.sign(&d, Some(&rand::random())).to_bytes();
-                Signature::Slh(&slh)
-            }
-        };
+        }
+        let sigs: Vec<_> = xmss
+            .iter()
+            .map(Signature::Xmss)
+            .chain(slh.iter().map(|s| Signature::Slh(s)))
+            .collect();
         totals[1] += t.elapsed().as_secs_f64();
         let t = Instant::now();
-        let witness = prover.prepare(&pk, &digest, &com, &r, sig)?;
+        let witness = prover.prepare_multi(&keys, &digest, &com, &r, &sigs)?;
         totals[2] += t.elapsed().as_secs_f64();
         let t = Instant::now();
         let proof = witness.prove()?;
         totals[3] += t.elapsed().as_secs_f64();
         let t = Instant::now();
-        verifier.verify(&pk, &doc, &proof)?;
+        verifier.verify_multi(&keys, &doc, &proof)?;
         totals[4] += t.elapsed().as_secs_f64();
         totals[5] += proof.len() as f64;
     }

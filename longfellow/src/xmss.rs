@@ -15,15 +15,15 @@ pub fn relation(
     mid: &[Wire],
     mask: &[Wire],
     d: &[Wire],
+    epoch: &[Wire],
     sig: &XmssSignature,
 ) {
-    let epoch = b.bytes(&sig.epoch.to_le_bytes());
     for (&e, &m) in epoch.iter().zip(mask) {
         let invalid = b.and(e, m);
         b.equal(&[invalid], &[ZERO]);
     }
     let nonce = b.bytes(&sig.randomness);
-    let msg = [seed, &const_bytes(&[TWEAK_MESSAGE]), &epoch, &nonce, d].concat();
+    let msg = [seed, &const_bytes(&[TWEAK_MESSAGE]), epoch, &nonce, d].concat();
     let hash = b.sha(&state(INITIAL), 0, &msg, 16);
     b.equal(&[hash[63], hash[127]], &[ZERO, ZERO]);
     let digits: Vec<_> = (0..V)
@@ -63,7 +63,7 @@ pub fn relation(
         let msg = [
             seed,
             &const_bytes(&[TWEAK_CHAIN]),
-            &epoch,
+            epoch,
             &input,
             &chain,
             &pos,
@@ -112,7 +112,7 @@ pub fn relation(
         let valid = choices.into_iter().fold(ZERO, |acc, sel| b.xor(acc, sel));
         b.equal(&[valid], &[ONE]);
     }
-    let msg = [seed, &const_bytes(&[TWEAK_LEAF]), &epoch, &ends.concat()].concat();
+    let msg = [seed, &const_bytes(&[TWEAK_LEAF]), epoch, &ends.concat()].concat();
     let mut node = b.sha(&state(INITIAL), 0, &msg, 16);
     for (level, sib) in sig.merkle_path.iter().enumerate() {
         let sibling = b.bytes(sib);

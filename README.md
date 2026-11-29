@@ -13,7 +13,7 @@ instantiations differ in the proof system underneath:
 | Directory | Proof system | Hash | Language | Notes |
 |---|---|---|---|---|
 | [`binius64/`](binius64/) | [Binius64](https://github.com/binius-zk/binius64) | SHA-256 | Rust | Single-signer and blind **multi-signature** modes |
-| [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 | Rust | Single-signer XMSS and SLH-DSA |
+| [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 | Rust | Blind XMSS and SLH-DSA multisignatures for 1–8 signers |
 | [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 | C/C++ | |
 
 Each backend has its own build, tests and benchmark. Binius64 and Longfellow
@@ -60,11 +60,12 @@ the lifetime of SLH-DSA-128-24.
 `signer_pub.bin` is a trust anchor and is not carried by the signature: it has
 to reach the verifier over an authenticated channel.
 
-In `binius64/`, `blindsig keygen --signers n` switches the same five commands to
-the blind multi-signature: `n` signers share one `pk_seed` and one commitment,
+In both Rust backends, `blindsig keygen --signers n` enables a blind
+multisignature. For XMSS, the signers share one `pk_seed` and one commitment,
 `sign` returns `n` XMSS signatures at a shared epoch, and `prove` aggregates
 them into a single proof. With `--stateless`, the `n` signers hold independent
-SLH-DSA keys and there is no epoch to keep in lockstep.
+SLH-DSA keys. Longfellow verifies an ordered roster of 1–8 distinct keys.
+[Longfellow measurements](longfellow/README.md#multisignatures)
 
 | Directory | Build the CLI | Binary |
 |---|---|---|

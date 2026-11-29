@@ -131,20 +131,23 @@ fn xmss_vectors_and_private_witness_changes() {
             assert!(xmss_verify(&root, &message, &signature));
             let check = |s: &XmssSignature, h| {
                 let mut b = Builder::new(true);
+                let msg = b.bytes(&message);
                 let public = PublicKey::Xmss {
                     seed,
                     root,
                     height: h,
                 }
-                .inputs(&message, &mut b)
+                .key_inputs(&mut b)
                 .unwrap();
+                let epoch = b.bytes(&s.epoch.to_le_bytes());
                 xmss::relation(
                     &mut b,
                     &public.seed,
                     &public.root,
                     &public.mid,
                     &public.mask,
-                    &public.msg,
+                    &msg,
+                    &epoch,
                     s,
                 );
                 satisfied(&b)
@@ -173,14 +176,15 @@ fn slh_relation_ok(
     sig: &[u8],
 ) -> bool {
     let mut b = Builder::new(true);
-    let public = PublicKey::Slh { seed, root }.inputs(msg, &mut b).unwrap();
+    let msg = b.bytes(msg);
+    let public = PublicKey::Slh { seed, root }.key_inputs(&mut b).unwrap();
     slh::relation(
         &mut b,
         &p,
         &public.seed,
         &public.root,
         &public.mid,
-        &public.msg,
+        &msg,
         sig,
     );
     satisfied(&b)
@@ -273,5 +277,77 @@ fn corrupted_internal_sha_trace_cannot_verify() {
     prepared.builder.values[trace] ^= true;
     if let Ok(proof) = prepared.prove() {
         assert!(verifier.verify(&pk, msg, &proof).is_err());
+    }
+}
+
+#[test]
+fn multisignature_binds_all_roots_one_commitment_and_one_epoch() {
+    let seed = [7; 16];
+    let mut first = XmssKeyPair::generate_from_seed(&[1; 32], &seed, 3);
+    let mut second = XmssKeyPair::generate_from_seed(&[2; 32], &seed, 3);
+    let keys = [first.root, second.root].map(|root| PublicKey::Xmss {
+        seed,
+        root,
+        height: 3,
+    });
+    let verifier = MultiSetup::compile(Scheme::Xmss, 2)
+        .unwrap()
+        .verifier()
+        .unwrap();
+    let prover = MultiSetup::compile(Scheme::Xmss, 2)
+        .unwrap()
+        .prover()
+        .unwrap();
+    let msg = b"all signers";
+    let tags = Scheme::Xmss.tags();
+    let digest = tags.message_hash(msg);
+    let (com, r) = tags.sample_commitment_for_digest(&mut rand::rng(), &digest);
+    let d = tags.com_digest(&com);
+    let a = first.sign(&mut rand::rng(), &d).unwrap();
+    let b = second.sign(&mut rand::rng(), &d).unwrap();
+    let sigs = [Signature::Xmss(&a), Signature::Xmss(&b)];
+    let proof = prover
+        .prepare_multi(&keys, &digest, &com, &r, &sigs)
+        .unwrap()
+        .prove()
+        .unwrap();
+    verifier.verify_multi(&keys, msg, &proof).unwrap();
+    for invalid in [
+        vec![keys[1].clone(), keys[0].clone()],
+        vec![keys[0].clone(); 2],
+        vec![keys[0].clone()],
+    ] {
+        assert!(verifier.verify_multi(&invalid, msg, &proof).is_err());
+    }
+    assert!(verifier.verify_multi(&keys, b"other", &proof).is_err());
+    assert!(
+        prover
+            .prepare_multi(&keys, &digest, &com, &r, &sigs[..1])
+            .is_err()
+    );
+    // Bypass the prover prechecks. A second signature that is valid on its own
+    // still cannot satisfy a different hidden epoch or a different commitment.
+    let next_epoch = second.sign(&mut rand::rng(), &d).unwrap();
+    let other_com = tags
+        .sample_commitment_for_digest(&mut rand::rng(), &digest)
+        .0;
+    let mut same_second = XmssKeyPair::generate_from_seed(&[2; 32], &seed, 3);
+    let other_digest = tags.com_digest(&other_com);
+    let other_sig = same_second.sign(&mut rand::rng(), &other_digest).unwrap();
+    assert!(xmss_verify(&second.root, &d, &next_epoch));
+    assert!(xmss_verify(&second.root, &other_digest, &other_sig));
+    for invalid in [&next_epoch, &other_sig] {
+        let candidate = build(
+            &keys,
+            &digest,
+            &com,
+            &r,
+            &[Signature::Xmss(&a), Signature::Xmss(invalid)],
+            false,
+        )
+        .unwrap();
+        if let Ok(bytes) = prover.prove_assignment(candidate) {
+            assert!(verifier.verify_multi(&keys, msg, &bytes).is_err());
+        }
     }
 }

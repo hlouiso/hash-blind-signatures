@@ -1,6 +1,8 @@
-//! The five file-based rounds, using a fresh single-signer key in each directory.
-use anyhow::{Context, Result, anyhow, bail, ensure};
-use blind_longfellow::{Opening, PublicKey, Scheme, Setup, Signature};
+//! The five file-based rounds, using a fresh signer roster in each directory.
+use anyhow::{Context, Result, bail, ensure};
+use blind_longfellow::{
+    MAX_SIGNERS, MultiSetup, Opening, PublicKey, Scheme, Setup, Signature, validate_roster,
+};
 use blind_signatures_native::{
     commitment::{HmCommitment, sample_commitment},
     serialize::{self, SignerKey, UserState},
@@ -11,7 +13,7 @@ use blind_signatures_native::{
     },
     xmss::{XmssKeyPair, cache_split_height, xmss_verify},
 };
-use rand::Rng;
+
 use std::{
     env,
     fs::{self, File, OpenOptions},
@@ -43,11 +45,12 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
     result
 }
 
-fn one<T>(records: Vec<T>) -> Result<T> {
-    let [item]: [T; 1] = records
-        .try_into()
-        .map_err(|_| anyhow!("expected one signer"))?;
-    Ok(item)
+fn cache_name(i: usize) -> String {
+    if i == 0 {
+        "signer_cache.bin".to_owned()
+    } else {
+        format!("signer_cache.{i}.bin")
+    }
 }
 struct Session(PathBuf);
 impl Session {
@@ -57,26 +60,34 @@ impl Session {
     fn write(&self, name: &str, data: &[u8]) -> Result<()> {
         atomic_write(&self.0.join(name), data)
     }
-    fn public(&self) -> Result<PublicKey> {
+    fn public(&self) -> Result<Vec<PublicKey>> {
         let bytes = self.read("signer_pub.bin")?;
-        if bytes.starts_with(&stateless::SLH_PUB_MAGIC) {
-            let (_, keys) = stateless::read_slh_pub(&bytes).context("invalid SLH public key")?;
-            let pk = one(keys)?;
-            Ok(PublicKey::Slh {
-                seed: pk.pk_seed,
-                root: pk.pk_root,
-            })
+        let keys: Vec<_> = if bytes.starts_with(&stateless::SLH_PUB_MAGIC) {
+            let (_, pks) = stateless::read_slh_pub(&bytes).context("invalid SLH public keys")?;
+            pks.into_iter()
+                .map(|pk| PublicKey::Slh {
+                    seed: pk.pk_seed,
+                    root: pk.pk_root,
+                })
+                .collect()
         } else {
             let (roots, seed, height) =
-                serialize::read_signer_pub(&bytes).context("invalid XMSS public key")?;
-            Ok(PublicKey::Xmss {
-                seed,
-                root: one(roots)?,
-                height,
-            })
-        }
+                serialize::read_signer_pub(&bytes).context("invalid XMSS public keys")?;
+            roots
+                .into_iter()
+                .map(|root| PublicKey::Xmss { seed, root, height })
+                .collect()
+        };
+        validate_roster(&keys)?;
+        Ok(keys)
     }
-    fn write_top(&self, secret: &[u8], first: usize, levels: &[Vec<[u8; 16]>]) -> Result<()> {
+    fn write_top(
+        &self,
+        index: usize,
+        secret: &[u8],
+        first: usize,
+        levels: &[Vec<[u8; 16]>],
+    ) -> Result<()> {
         let mut out = vec![first.try_into()?];
         for level in levels {
             out.extend_from_slice(level.as_flattened());
@@ -85,10 +96,10 @@ impl Session {
             secret,
             &[b"blind-longfellow-v2/signer-cache", &out],
         ));
-        self.write("signer_cache.bin", &out)
+        self.write(&cache_name(index), &out)
     }
-    fn top(&self, secret: &[u8], h: usize) -> Option<(usize, Vec<Vec<[u8; 16]>>)> {
-        let data = self.read("signer_cache.bin").ok()?;
+    fn top(&self, index: usize, secret: &[u8], h: usize) -> Option<(usize, Vec<Vec<[u8; 16]>>)> {
+        let data = self.read(&cache_name(index)).ok()?;
         let (body, tag) = data.split_at_checked(data.len().checked_sub(32)?)?;
         if hmac_sha256(secret, &[b"blind-longfellow-v2/signer-cache", body]) != tag {
             return None;
@@ -106,55 +117,63 @@ impl Session {
         }
         rest.is_empty().then_some((first, levels))
     }
-    fn keygen(&self, scheme: Scheme, height: usize) -> Result<()> {
-        let mut rng = rand::rng();
-        match scheme {
+    fn keygen(&self, scheme: Scheme, height: usize, n: usize) -> Result<()> {
+        ensure!(
+            (1..=MAX_SIGNERS).contains(&n),
+            "expected 1 to {MAX_SIGNERS} signers"
+        );
+        let (public, private) = match scheme {
             Scheme::Xmss => {
-                let mut secret = [0; 32];
-                let mut pk_seed = [0; 16];
-                rng.fill_bytes(&mut secret);
-                rng.fill_bytes(&mut pk_seed);
-                let kp = XmssKeyPair::generate_from_seed_with_subtree_h(
-                    &secret,
-                    &pk_seed,
-                    height,
-                    cache_split_height(height),
-                );
-                self.write_top(&secret, kp.subtree_height(), kp.top_levels())?;
-                self.write(
-                    "signer_pub.bin",
-                    &serialize::write_signer_pub(&[kp.root], &pk_seed, height),
-                )?;
-                self.write(
-                    "signer_key.bin",
-                    &serialize::write_signer_keys(
-                        &[SignerKey {
-                            sk_seed: secret,
-                            next_leaf: 0,
-                        }],
-                        &pk_seed,
+                let seed = rand::random();
+                let mut roots = Vec::new();
+                let mut keys = Vec::new();
+                for i in 0..n {
+                    let secret = rand::random();
+                    let k = XmssKeyPair::generate_from_seed_with_subtree_h(
+                        &secret,
+                        &seed,
                         height,
-                    ),
-                )?;
+                        cache_split_height(height),
+                    );
+                    self.write_top(i, &secret, k.subtree_height(), k.top_levels())?;
+                    roots.push(k.root);
+                    keys.push(SignerKey {
+                        sk_seed: secret,
+                        next_leaf: 0,
+                    });
+                }
+                (
+                    serialize::write_signer_pub(&roots, &seed, height),
+                    serialize::write_signer_keys(&keys, &seed, height),
+                )
             }
             Scheme::Slh => {
-                let key =
-                    SlhKey::keygen_internal(SLH, &rand::random(), &rand::random(), &rand::random());
-                let sk = stateless::SlhSecretKey::of(&key);
-                let (first, levels) = key.top_cache();
-                self.write_top(&sk.sk_seed, first, levels)?;
-                self.write(
-                    "signer_pub.bin",
-                    &stateless::write_slh_pub(&SLH, &[sk.public_key()]),
-                )?;
-                self.write("signer_key.bin", &stateless::write_slh_keys(&SLH, &[sk]))?;
+                let mut keys = Vec::new();
+                for i in 0..n {
+                    let k = SlhKey::keygen_internal(
+                        SLH,
+                        &rand::random(),
+                        &rand::random(),
+                        &rand::random(),
+                    );
+                    let sk = stateless::SlhSecretKey::of(&k);
+                    let (first, levels) = k.top_cache();
+                    self.write_top(i, &sk.sk_seed, first, levels)?;
+                    keys.push(sk);
+                }
+                let pks: Vec<_> = keys.iter().map(|sk| sk.public_key()).collect();
+                (
+                    stateless::write_slh_pub(&SLH, &pks),
+                    stateless::write_slh_keys(&SLH, &keys),
+                )
             }
-        }
-        Ok(())
+        };
+        self.write("signer_pub.bin", &public)?;
+        self.write("signer_key.bin", &private)
     }
-    fn commit(&self, pk: &PublicKey, msg: &[u8]) -> Result<()> {
-        let (com, bytes) = match pk {
-            PublicKey::Xmss { .. } => {
+    fn commit(&self, scheme: Scheme, msg: &[u8]) -> Result<()> {
+        let (com, bytes) = match scheme {
+            Scheme::Xmss => {
                 let (com, opening) = sample_commitment(&mut rand::rng(), msg);
                 let bytes = serialize::write_user_state(&UserState {
                     com: com.clone(),
@@ -162,7 +181,7 @@ impl Session {
                 });
                 (com, bytes)
             }
-            PublicKey::Slh { .. } => {
+            Scheme::Slh => {
                 let state = stateless::slh_commit(&mut rand::rng(), msg);
                 let bytes = stateless::write_slh_user_state(&state);
                 (state.com, bytes)
@@ -171,100 +190,127 @@ impl Session {
         self.write("user_state.bin", &bytes)?;
         self.write("commitment.bin", &com.to_bytes())
     }
-    fn sign(&self, pk: &PublicKey) -> Result<()> {
+    fn sign(&self, pks: &[PublicKey]) -> Result<()> {
         let key = self.read("signer_key.bin")?;
         let com = serialize::read_commitment(&self.read("commitment.bin")?)
             .context("invalid commitment")?;
-        let d = pk.scheme().tags().com_digest(&com);
-        match pk {
-            PublicKey::Xmss { seed, root, height } => {
-                let (keys, pk_seed, h) =
-                    serialize::read_signer_keys(&key).context("invalid XMSS key")?;
-                let mut sk = one(keys)?;
-                ensure!(h == *height && &pk_seed == seed, "key pair mismatch");
-                ensure!(sk.next_leaf < 1u64 << h, "XMSS key exhausted");
-                let mut signer = match self
-                    .top(&sk.sk_seed, h)
-                    .and_then(|(s, l)| XmssKeyPair::from_top_levels(&sk.sk_seed, seed, h, s, l))
-                {
-                    Some(k) => k,
-                    None => {
-                        let k = XmssKeyPair::generate_from_seed_with_subtree_h(
-                            &sk.sk_seed,
-                            seed,
-                            h,
-                            cache_split_height(h),
-                        );
-                        self.write_top(&sk.sk_seed, k.subtree_height(), k.top_levels())?;
-                        k
-                    }
-                };
-                ensure!(&signer.root == root, "XMSS public root mismatch");
-                signer.set_next_leaf(sk.next_leaf);
-                let signature = signer.sign(&mut rand::rng(), &d)?;
-                ensure!(xmss_verify(root, &d, &signature), "invalid signer cache");
-                sk.next_leaf = signer.next_leaf();
-                // Persist the consumed leaf before publishing any signature bytes.
+        let scheme = pks[0].scheme();
+        let d = scheme.tags().com_digest(&com);
+        match scheme {
+            Scheme::Xmss => {
+                let (mut keys, pk_seed, h) =
+                    serialize::read_signer_keys(&key).context("invalid XMSS keys")?;
+                ensure!(keys.len() == pks.len(), "key count mismatch");
+                let epoch = keys[0].next_leaf;
+                ensure!(
+                    keys.iter().all(|k| k.next_leaf == epoch),
+                    "XMSS signer epochs differ"
+                );
+                ensure!(epoch < 1u64 << h, "XMSS key exhausted");
+                let mut signatures = Vec::new();
+                for (i, (sk, pk)) in keys.iter_mut().zip(pks).enumerate() {
+                    let PublicKey::Xmss { seed, root, height } = pk else {
+                        bail!("wrong signer scheme")
+                    };
+                    ensure!(h == *height && seed == &pk_seed, "key pair mismatch");
+                    let mut signer = match self
+                        .top(i, &sk.sk_seed, h)
+                        .and_then(|(s, l)| XmssKeyPair::from_top_levels(&sk.sk_seed, seed, h, s, l))
+                    {
+                        Some(k) => k,
+                        None => {
+                            let k = XmssKeyPair::generate_from_seed_with_subtree_h(
+                                &sk.sk_seed,
+                                seed,
+                                h,
+                                cache_split_height(h),
+                            );
+                            self.write_top(i, &sk.sk_seed, k.subtree_height(), k.top_levels())?;
+                            k
+                        }
+                    };
+                    ensure!(&signer.root == root, "XMSS public root mismatch");
+                    signer.set_next_leaf(sk.next_leaf);
+                    let signature = signer.sign(&mut rand::rng(), &d)?;
+                    ensure!(xmss_verify(root, &d, &signature), "invalid signer cache");
+                    sk.next_leaf = signer.next_leaf();
+                    signatures.push(signature);
+                }
+                // Reserve every leaf in one durable update before publishing any signature.
                 self.write(
                     "signer_key.bin",
-                    &serialize::write_signer_keys(&[sk], seed, h),
+                    &serialize::write_signer_keys(&keys, &pk_seed, h),
                 )?;
-                self.write("xmss_sig.bin", &serialize::write_xmss_sig(&signature))
+                self.write("xmss_sig.bin", &serialize::write_xmss_sigs(&signatures))
             }
-            PublicKey::Slh { seed, root } => {
-                let (_, secrets) = stateless::read_slh_keys(&key).context("invalid SLH key")?;
-                let sk = one(secrets)?;
-                ensure!(
-                    &sk.pk_seed == seed && &sk.pk_root == root,
-                    "key pair mismatch"
-                );
-                let k = match self.top(&sk.sk_seed, SLH.hp).and_then(|(i, l)| {
-                    SlhKey::from_top_cache(
-                        SLH,
-                        HashFamily::Sha2,
-                        &sk.sk_seed,
-                        &sk.sk_prf,
-                        seed,
-                        root,
-                        i,
-                        l,
-                    )
-                }) {
-                    Some(k) => k,
-                    None => {
-                        let k = SlhKey::keygen_internal(SLH, &sk.sk_seed, &sk.sk_prf, seed);
-                        let (i, l) = k.top_cache();
-                        self.write_top(&sk.sk_seed, i, l)?;
-                        k
-                    }
-                };
-                let sig = k.sign(&d, Some(&rand::random()));
-                ensure!(
-                    slh_verify(SLH, seed, root, &d, &sig),
-                    "SLH signature does not verify"
-                );
-                self.write("slh_sig.bin", &stateless::write_slh_sigs(&SLH, &[sig]))
+            Scheme::Slh => {
+                let (_, keys) = stateless::read_slh_keys(&key).context("invalid SLH keys")?;
+                ensure!(keys.len() == pks.len(), "key count mismatch");
+                let mut signatures = Vec::new();
+                for (i, (sk, pk)) in keys.iter().zip(pks).enumerate() {
+                    let PublicKey::Slh { seed, root } = pk else {
+                        bail!("wrong signer scheme")
+                    };
+                    ensure!(
+                        &sk.pk_seed == seed && &sk.pk_root == root,
+                        "key pair mismatch"
+                    );
+                    let k = match self
+                        .top(i, &sk.sk_seed, SLH.hp)
+                        .and_then(|(first, levels)| {
+                            SlhKey::from_top_cache(
+                                SLH,
+                                HashFamily::Sha2,
+                                &sk.sk_seed,
+                                &sk.sk_prf,
+                                seed,
+                                root,
+                                first,
+                                levels,
+                            )
+                        }) {
+                        Some(k) => k,
+                        None => {
+                            let k = SlhKey::keygen_internal(SLH, &sk.sk_seed, &sk.sk_prf, seed);
+                            let (first, levels) = k.top_cache();
+                            self.write_top(i, &sk.sk_seed, first, levels)?;
+                            k
+                        }
+                    };
+                    let sig = k.sign(&d, Some(&rand::random()));
+                    ensure!(
+                        slh_verify(SLH, seed, root, &d, &sig),
+                        "SLH signature does not verify"
+                    );
+                    signatures.push(sig);
+                }
+                self.write("slh_sig.bin", &stateless::write_slh_sigs(&SLH, &signatures))
             }
         }
     }
-    fn setup(&self, scheme: Scheme) -> Result<Setup> {
+    fn setup(&self, keys: &[PublicKey]) -> Result<MultiSetup> {
+        let scheme = keys[0].scheme();
+        if keys.len() > 1 {
+            return MultiSetup::compile(scheme, keys.len());
+        }
         let name = match scheme {
             Scheme::Xmss => "xmss.lfc3",
             Scheme::Slh => "slh.lfc3-bundle",
         };
         let path = self.0.join(name);
         match fs::read(&path) {
-            Ok(bytes) => Setup::load(scheme, &bytes),
+            Ok(bytes) => Ok(Setup::load(scheme, &bytes)?.into()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let s = Setup::compile(scheme)?;
                 atomic_write(&path, s.encode())?;
-                Ok(s)
+                Ok(s.into())
             }
             Err(e) => Err(e.into()),
         }
     }
-    fn prove(&self, pk: &PublicKey) -> Result<()> {
+    fn prove(&self, keys: &[PublicKey]) -> Result<()> {
         let data = self.read("user_state.bin")?;
+        let pk = &keys[0];
         let tags = pk.scheme().tags();
         let (digest, com, r): ([u8; 32], HmCommitment, Opening) = match pk {
             PublicKey::Xmss { .. } => {
@@ -276,26 +322,41 @@ impl Session {
                 (s.digest, s.com, s.r)
             }
         };
-        let prover = self.setup(pk.scheme())?.prover()?;
         let d = tags.com_digest(&com);
-        let proof = match pk {
-            PublicKey::Xmss { seed, root, height } => {
-                let sig = serialize::read_xmss_sig(&self.read("xmss_sig.bin")?, seed, *height, &d)
-                    .context("invalid XMSS signature")?;
-                ensure!(xmss_verify(root, &d, &sig), "invalid XMSS signature");
-                prover.prove(pk, &digest, &com, &r, Signature::Xmss(&sig))?
+        let xmss;
+        let slh;
+        let signatures: Vec<_> = match pk {
+            PublicKey::Xmss { seed, height, .. } => {
+                xmss = serialize::read_xmss_sigs(&self.read("xmss_sig.bin")?, seed, *height, &d)
+                    .context("invalid XMSS signatures")?;
+                ensure!(xmss.len() == keys.len(), "signature count mismatch");
+                for (pk, sig) in keys.iter().zip(&xmss) {
+                    let PublicKey::Xmss { root, .. } = pk else {
+                        bail!("wrong signer scheme")
+                    };
+                    ensure!(xmss_verify(root, &d, sig), "invalid XMSS signature");
+                }
+                xmss.iter().map(Signature::Xmss).collect()
             }
-            PublicKey::Slh { seed, root } => {
+            PublicKey::Slh { .. } => {
                 let (_, sigs) = stateless::read_slh_sigs(&self.read("slh_sig.bin")?)
-                    .context("invalid SLH signature")?;
-                let sig = one(sigs)?;
-                ensure!(
-                    slh_verify(SLH, seed, root, &d, &sig),
-                    "invalid SLH signature"
-                );
-                prover.prove(pk, &digest, &com, &r, Signature::Slh(&sig.to_bytes()))?
+                    .context("invalid SLH signatures")?;
+                ensure!(sigs.len() == keys.len(), "signature count mismatch");
+                for (pk, sig) in keys.iter().zip(&sigs) {
+                    let PublicKey::Slh { seed, root } = pk else {
+                        bail!("wrong signer scheme")
+                    };
+                    ensure!(
+                        slh_verify(SLH, seed, root, &d, sig),
+                        "invalid SLH signature"
+                    );
+                }
+                slh = sigs.iter().map(|s| s.to_bytes()).collect::<Vec<_>>();
+                slh.iter().map(|s| Signature::Slh(s)).collect()
             }
         };
+        let prover = self.setup(keys)?.prover()?;
+        let proof = prover.prove_multi(keys, &digest, &com, &r, &signatures)?;
         self.write("blind_sig.bin", &proof)?;
         println!("proof {} bytes", proof.len());
         Ok(())
@@ -308,7 +369,7 @@ fn main() -> Result<()> {
         .context("usage: blindsig keygen|commit|sign|prove|verify [document] [--dir DIR]")?;
     if matches!(command.as_str(), "help" | "-h" | "--help") {
         println!(
-            "blindsig keygen [--stateful | --stateless] [--height 1..24]
+            "blindsig keygen [--stateful | --stateless] [--height 1..24] [--signers N]
 blindsig commit DOCUMENT
 blindsig sign
 blindsig prove
@@ -329,6 +390,7 @@ All commands accept --dir DIRECTORY."
     let mut scheme = None;
     let mut msg = None;
     let mut height = None;
+    let mut count = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-d" | "--dir" => dir = PathBuf::from(args.next().context("missing directory")?),
@@ -342,6 +404,17 @@ All commands accept --dir DIRECTORY."
                 } else {
                     Scheme::Xmss
                 });
+            }
+            "--signers" => {
+                ensure!(
+                    command == "keygen" && count.is_none(),
+                    "unexpected signer count"
+                );
+                count = Some(
+                    args.next()
+                        .context("missing signer count")?
+                        .parse::<usize>()?,
+                );
             }
             "--height" => {
                 ensure!(command == "keygen" && height.is_none(), "unexpected height");
@@ -376,24 +449,22 @@ All commands accept --dir DIRECTORY."
         );
         let height = height.unwrap_or(24);
         ensure!((1..=24).contains(&height), "XMSS height out of range");
-        return session.keygen(scheme, height);
+        return session.keygen(scheme, height, count.unwrap_or(1));
     }
-    let pk = session.public()?;
+    let keys = session.public()?;
+    let scheme = keys[0].scheme();
     match command.as_str() {
         "commit" | "verify" => {
             let document = fs::read(msg.context("missing document path")?)?;
             if command == "commit" {
-                return session.commit(&pk, &document);
+                return session.commit(scheme, &document);
             }
-            session.setup(pk.scheme())?.verifier()?.verify(
-                &pk,
-                &document,
-                &session.read("blind_sig.bin")?,
-            )?;
+            let verifier = session.setup(&keys)?.verifier()?;
+            verifier.verify_multi(&keys, &document, &session.read("blind_sig.bin")?)?;
             println!("[PASS]");
             Ok(())
         }
-        "prove" => session.prove(&pk),
+        "prove" => session.prove(&keys),
         _ => bail!("unknown command {command}"),
     }
 }
