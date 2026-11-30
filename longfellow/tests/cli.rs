@@ -172,7 +172,7 @@ fn xmss_multisigner_cli_checks_epochs_and_preserves_state_on_failure() {
     use blind_signatures_native::serialize::write_signer_keys;
     let session = Temp::new();
     let dir = &session.0;
-    for n in ["0", "9"] {
+    for n in ["0", "33"] {
         assert!(!invoke(dir, &["keygen", "--signers", n]).status.success());
     }
     ok(dir, &["keygen", "--height", "2", "--signers", "2"]);

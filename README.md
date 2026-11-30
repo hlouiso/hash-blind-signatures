@@ -10,15 +10,14 @@ opening to the message. The commitment, the signature and the leaf index all
 stay secret, so the issued signature is unlinkable to the signing session. The
 instantiations differ in the proof system underneath:
 
-| Directory | Proof system | Hash | Language | Notes |
+| Directory | Proof system | Hash | Language |
 |---|---|---|---|---|
-| [`binius64/`](binius64/) | [Binius64](https://github.com/binius-zk/binius64) | SHA-256 | Rust | Single-signer and blind **multi-signature** modes |
-| [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 | Rust | Blind XMSS and SLH-DSA multisignatures for 1–8 signers |
-| [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 | C/C++ | |
+| [`binius64/`](binius64/) | [Binius64](https://github.com/binius-zk/binius64) | SHA-256 | Rust |
+| [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 | Rust |
+| [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 | C/C++ |
 
 Each backend has its own build, tests and benchmark. Binius64 and Longfellow
-share native issuance in the sibling `native/` crate. The paper reports the
-C++ Longfellow v1 measurements. The Rust v2 results are in the [Longfellow README](longfellow/README.md#benchmarks).
+share native issuance in the sibling `native/` crate.
 
 > ⚠️ Research/educational code. Not suitable for production use.
 
@@ -64,8 +63,7 @@ In both Rust backends, `blindsig keygen --signers n` enables a blind
 multisignature. For XMSS, the signers share one `pk_seed` and one commitment,
 `sign` returns `n` XMSS signatures at a shared epoch, and `prove` aggregates
 them into a single proof. With `--stateless`, the `n` signers hold independent
-SLH-DSA keys. Longfellow verifies an ordered roster of 1–8 distinct keys.
-[Longfellow measurements](longfellow/README.md#multisignatures)
+SLH-DSA keys. Longfellow verifies an ordered roster of 1–32 distinct keys.
 
 | Directory | Build the CLI | Binary |
 |---|---|---|

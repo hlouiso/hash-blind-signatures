@@ -24,6 +24,26 @@ use longfellow_zk::runtime::{
 };
 pub type Opening = [[u8; 16]; 6];
 
+/// The entries of Longfellow's rate-1/7 Polygero catalog (`zk_tool`'s
+/// `RATE7_PROFILES`, n = 7k) that these circuits use.
+const RATE7: [(usize, usize, usize); 7] = [
+    (512, 18, 87),
+    (768, 26, 94),
+    (896, 31, 94),
+    (1024, 35, 94),
+    (1152, 39, 95),
+    (1408, 48, 95),
+    (1536, 52, 95),
+];
+
+fn rate7(k: usize) -> PolygeroConfig {
+    let &(k, s, t) = RATE7
+        .iter()
+        .find(|entry| entry.0 == k)
+        .expect("profile outside the rate-7 catalog");
+    PolygeroConfig { k, s, n: 7 * k, t }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scheme {
     Xmss,
@@ -54,18 +74,8 @@ impl Scheme {
     /// Pinned Polygero profile for a single signer.
     pub fn profile(self) -> PolygeroConfig {
         match self {
-            Self::Xmss => PolygeroConfig {
-                k: 512,
-                s: 64,
-                n: 8192,
-                t: 80,
-            },
-            Self::Slh => PolygeroConfig {
-                k: 768,
-                s: 96,
-                n: 16384,
-                t: 80,
-            },
+            Self::Xmss => rate7(512),
+            Self::Slh => rate7(768),
         }
     }
     fn archive_digest(self) -> [u8; 32] {
@@ -268,7 +278,7 @@ fn commitment_digest(
 }
 
 /// Largest roster with measured in-memory circuit setup and pinned profiles.
-pub const MAX_SIGNERS: usize = 8;
+pub const MAX_SIGNERS: usize = 32;
 
 fn circuit_layout(scheme: Scheme, count: usize) -> Result<Builder> {
     ensure!(
@@ -335,22 +345,21 @@ impl MultiSetup {
         })
     }
     fn profile(&self) -> PolygeroConfig {
-        // Catalog minima for the actual committed-cell count at each roster length.
+        // Rate-7 catalog minima for the actual committed-cell count at each roster length.
         if self.count == 1 {
             return self.scheme.profile();
         }
-        let widths = match self.scheme {
-            Scheme::Xmss => [640, 896, 896, 896, 1152, 1152, 1280],
-            Scheme::Slh => [896, 1280, 1408, 1536, 1536, 1536, 1536],
-        };
-        let k = widths[self.count - 2];
-        let n = if k <= 896 { 16384 } else { 32768 };
-        PolygeroConfig {
-            k,
-            s: k / 8,
-            n,
-            t: 80,
-        }
+        // Above eight signers the counts are interpolated from the measured ones.
+        rate7(match (self.scheme, self.count) {
+            (Scheme::Xmss, 2) => 512,
+            (Scheme::Xmss, 3) => 896,
+            (Scheme::Xmss, 4) => 1024,
+            (Scheme::Xmss, 5..=7) => 1152,
+            (Scheme::Xmss, 8) => 1408,
+            (Scheme::Slh, 2) => 1152,
+            (Scheme::Slh, 3) => 1408,
+            _ => 1536,
+        })
     }
     fn context(&self) -> Vec<u8> {
         let mut domain = self.scheme.context().to_vec();
