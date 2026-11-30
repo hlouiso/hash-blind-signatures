@@ -11,7 +11,7 @@ stay secret, so the issued signature is unlinkable to the signing session. The
 instantiations differ in the proof system underneath:
 
 | Directory | Proof system | Hash | Language |
-|---|---|---|---|---|
+|---|---|---|---|
 | [`binius64/`](binius64/) | [Binius64](https://github.com/binius-zk/binius64) | SHA-256 | Rust |
 | [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 | Rust |
 | [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 | C/C++ |
