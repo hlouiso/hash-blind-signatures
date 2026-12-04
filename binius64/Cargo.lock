@@ -399,6 +399,7 @@ dependencies = [
 name = "blind-signatures-native"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "keccak",
  "rand",
  "rayon",

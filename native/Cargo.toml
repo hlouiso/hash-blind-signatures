@@ -5,6 +5,7 @@ edition = "2024"
 license = "Apache-2.0"
 
 [dependencies]
+anyhow = "1"
 keccak = "0.2"
 rand = "0.10"
 rayon = "1"

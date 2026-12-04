@@ -10,11 +10,11 @@ opening to the message. The commitment, the signature and the leaf index all
 stay secret, so the issued signature is unlinkable to the signing session. The
 instantiations differ in the proof system underneath:
 
-| Directory | Proof system | Hash | Language |
-|---|---|---|---|
-| [`binius64/`](binius64/) | [Binius64](https://github.com/binius-zk/binius64) | SHA-256 | Rust |
-| [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 | Rust |
-| [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 | Rust |
+| Directory | Proof system | Hash |
+|---|---|---|
+| [`binius64/`](binius64/) | [Binius64](https://github.com/binius-zk/binius64) | SHA-256 |
+| [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 |
+| [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 |
 
 Each backend has its own build, tests and benchmark. All three share native
 issuance in the sibling `native/` crate, which is generic over the hash:
@@ -66,26 +66,41 @@ multisignature. For XMSS, the signers share one `pk_seed` and one commitment,
 them into a single proof. With `--stateless`, the `n` signers hold independent
 SLH-DSA keys. Longfellow verifies an ordered roster of 1–32 distinct keys.
 
-| Directory | Build the CLI | Binary |
-|---|---|---|
-| `binius64/` | `cargo build --release --bin blindsig` | `target/release/blindsig` |
-| `longfellow/` | `cargo build --release --locked --bin blindsig` | `target/release/blindsig` |
-| `voleith/` | `cargo build --release --locked --bin blindsig` | `target/release/blindsig` |
+All three build the same way. From the implementation's directory,
+
+```sh
+cargo build --release --locked --bin blindsig   # → target/release/blindsig
+```
+
+The three crates pin the same toolchain (1.98.1) and share one release
+profile (thin LTO, one codegen unit). Each crate's `.cargo/config.toml`
+builds for the host CPU (`-C target-cpu=native`).
 
 ## Benchmarks
 
-Run each benchmark from its implementation directory.
+The three benchmarks share one driver (`native/src/bench.rs`), so they take
+the same arguments, time the same steps and print the same report. Run it
+from the implementation's directory:
 
-| Directory | Command | Also produces |
-|---|---|---|
-| `binius64/` | `RUSTFLAGS="-C target-cpu=native" RAYON_NUM_THREADS=8 BENCH_MULTI_ITERS=10 cargo bench --bench bench --locked` | the multi-signature sweep |
-| `longfellow/` | `RUSTFLAGS="-C target-cpu=native" RAYON_NUM_THREADS=8 cargo bench --locked --bench bench -- 10` | Rust v2 setup, witness, proof and verification timings |
-| `voleith/` | `cargo bench --locked --bench bench -- [iters]` | key generation and signing timings; default: 10 iterations |
+```sh
+RAYON_NUM_THREADS=8 cargo bench --locked --bench bench -- \
+  [--stateful | --stateless] [--signers N] [ITERATIONS]
+```
 
-For stateless SLH, use `cargo bench --locked --bench bench -- --stateless` in
-any of the three; `voleith/` takes the iteration count after the flag.
-In Binius64, adding `multi` runs the stateless multi-signature sweep with
-`BENCH_MIN_SIGNERS`, `BENCH_MAX_SIGNERS` and `BENCH_MULTI_ITERS`.
+Each session runs the protocol on a 10,240-byte document. The user commits.
+Each signer resumes its key from the stored top levels and signs, as
+`blindsig sign` does. The user proves, with witness generation included, and
+the verifier checks the proof. One untimed session warms up and checks that a
+wrong document is rejected. The report gives the mean of each step over
+`ITERATIONS` sessions (default 10), the mean proof size, and the sizes of the
+commitment and the signature. Key generation (XMSS at height 24, or SLH-DSA)
+and circuit setup run once and are not included in the means.
+
+`--signers N` adds the blind multisignature for n = 1, 2, 4, …, N, with the
+same number of sessions per row; the keys are generated once and reused as
+n grows. Binius64 and Longfellow (up to 32 signers) support it; VOLEitH has no
+multisignature. In Binius64, a roster beyond the wiring capacity of the
+pinned upstream ends the sweep.
 
 ## License
 

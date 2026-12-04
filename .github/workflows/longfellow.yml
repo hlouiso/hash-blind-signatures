@@ -19,6 +19,12 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env:
+      # .cargo/config.toml builds with target-cpu=native, which on the
+      # virtualized macOS ARM runner loses the AES/PMULL features. This
+      # override applies to aarch64-apple-darwin only; the x86 runner keeps
+      # native.
+      CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS: -C target-cpu=apple-m1
     defaults:
       run:
         working-directory: longfellow
@@ -27,4 +33,4 @@ jobs:
       - run: rustup show active-toolchain
       - run: cargo test --release --manifest-path ../native/Cargo.toml
       - run: cargo test --release --locked -- --test-threads=1
-      - run: cargo build --release --locked --bench bench
+      - run: cargo bench --locked --no-run

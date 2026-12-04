@@ -1,4 +1,5 @@
 [build]
-# The C++ backend built with -march=armv8.2-a+crypto or -mavx2 -maes -mpclmul -mbmi;
-# carry-less multiplication and AES need the matching target features here.
+# All three backends build for the host CPU, so that AES, carry-less
+# multiplication and the SIMD extensions (AVX2, NEON) are available to the
+# proof systems and to SHA-256 and Keccak. The benchmarks assume it.
 rustflags = ["-C", "target-cpu=native"]
