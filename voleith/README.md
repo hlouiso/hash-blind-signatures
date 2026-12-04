@@ -15,4 +15,5 @@ build command, and benchmarks.
 
 ```sh
 cargo test --release --locked
+cargo test --release --locked -- --ignored  # full-size key generation (CLI, SLH-DSA): minutes, not run in CI
 ```
