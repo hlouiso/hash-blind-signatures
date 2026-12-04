@@ -12,4 +12,7 @@ build command, and benchmarks.
 
 ```sh
 cargo test --release --locked
+cargo test --release --manifest-path ../native/Cargo.toml
 ```
+
+Appending `-- --ignored` runs the tests CI skips.

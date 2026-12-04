@@ -5,6 +5,7 @@ use blind_longfellow::{
 };
 use blind_signatures_native::{
     commitment::{HmCommitment, sample_commitment},
+    hashes::LOG_LIFETIME,
     serialize::{self, SignerKey, UserState},
     slh::{
         native::{HashFamily, SlhKey, hmac_sha256, slh_verify},
@@ -45,6 +46,16 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
     result
 }
 
+/// The stateful scheme fixes the XMSS height at the 24 levels the circuit
+/// checks; a key file of any other height was not made by this keygen.
+fn fixed_height(height: usize, file: &str) -> Result<()> {
+    ensure!(
+        height == LOG_LIFETIME,
+        "{file} has XMSS height {height}; keys have height {LOG_LIFETIME}, run keygen again"
+    );
+    Ok(())
+}
+
 fn cache_name(i: usize) -> String {
     if i == 0 {
         "signer_cache.bin".to_owned()
@@ -73,6 +84,7 @@ impl Session {
         } else {
             let (roots, seed, height) =
                 serialize::read_signer_pub(&bytes).context("invalid XMSS public keys")?;
+            fixed_height(height, "signer_pub.bin")?;
             roots
                 .into_iter()
                 .map(|root| PublicKey::Xmss { seed, root, height })
@@ -117,7 +129,8 @@ impl Session {
         }
         rest.is_empty().then_some((first, levels))
     }
-    fn keygen(&self, scheme: Scheme, height: usize, n: usize) -> Result<()> {
+    fn keygen(&self, scheme: Scheme, n: usize) -> Result<()> {
+        let height = LOG_LIFETIME;
         ensure!(
             (1..=MAX_SIGNERS).contains(&n),
             "expected 1 to {MAX_SIGNERS} signers"
@@ -200,6 +213,7 @@ impl Session {
             Scheme::Xmss => {
                 let (mut keys, pk_seed, h) =
                     serialize::read_signer_keys(&key).context("invalid XMSS keys")?;
+                fixed_height(h, "signer_key.bin")?;
                 ensure!(keys.len() == pks.len(), "key count mismatch");
                 let epoch = keys[0].next_leaf;
                 ensure!(
@@ -369,7 +383,7 @@ fn main() -> Result<()> {
         .context("usage: blindsig keygen|commit|sign|prove|verify [document] [--dir DIR]")?;
     if matches!(command.as_str(), "help" | "-h" | "--help") {
         println!(
-            "blindsig keygen [--stateful | --stateless] [--height 1..24] [--signers N]
+            "blindsig keygen [--stateful | --stateless] [--signers N]
 blindsig commit DOCUMENT
 blindsig sign
 blindsig prove
@@ -389,7 +403,6 @@ All commands accept --dir DIRECTORY."
     let mut dir = PathBuf::from(".");
     let mut scheme = None;
     let mut msg = None;
-    let mut height = None;
     let mut count = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -416,10 +429,6 @@ All commands accept --dir DIRECTORY."
                         .parse::<usize>()?,
                 );
             }
-            "--height" => {
-                ensure!(command == "keygen" && height.is_none(), "unexpected height");
-                height = Some(args.next().context("missing height")?.parse::<usize>()?);
-            }
             s if !s.starts_with('-')
                 && matches!(command.as_str(), "commit" | "verify")
                 && msg.is_none() =>
@@ -443,13 +452,7 @@ All commands accept --dir DIRECTORY."
             return session.sign(&session.public()?);
         }
         let scheme = scheme.unwrap_or(Scheme::Xmss);
-        ensure!(
-            height.is_none() || scheme == Scheme::Xmss,
-            "--height applies to XMSS"
-        );
-        let height = height.unwrap_or(24);
-        ensure!((1..=24).contains(&height), "XMSS height out of range");
-        return session.keygen(scheme, height, count.unwrap_or(1));
+        return session.keygen(scheme, count.unwrap_or(1));
     }
     let keys = session.public()?;
     let scheme = keys[0].scheme();

@@ -2,7 +2,8 @@
 //! The stateless cases generate real SLH-DSA-SHA2-128-24 keys, which takes
 //! seconds per key in a release build. The stateful key has the fixed XMSS
 //! height 24: generating it, or rebuilding it without the cache, sweeps 2^24
-//! leaves, about a minute each time on 8 cores, so that test does it twice.
+//! leaves, about a minute each time on 8 cores, so that test does it twice
+//! and runs with `--ignored`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -96,6 +97,7 @@ fn cache_is_rebuilt(dir: &Dir, also_missing: bool) {
 }
 
 #[test]
+#[ignore]
 fn stateful_is_the_default_and_advances_the_key() {
     let dir = Dir::new("stateful");
     let signed = session(&dir, &["keygen"]);

@@ -27,7 +27,7 @@ serde_json = "1"
 lto = "thin"
 codegen-units = 1
 
-[profile.test]
+[profile.dev]
 opt-level = 3
 
 # `cargo bench -- <args>` reaches only benches/bench.rs, whose options the

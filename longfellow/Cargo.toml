@@ -19,6 +19,9 @@ serde_json = "1"
 lto = "thin"
 codegen-units = 1
 
+[profile.dev]
+opt-level = 3
+
 # `cargo bench -- <args>` reaches only benches/bench.rs, whose options the
 # libtest harnesses of the library and the CLI would reject.
 [lib]
