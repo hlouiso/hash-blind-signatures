@@ -17,8 +17,7 @@ instantiations differ in the proof system underneath:
 | [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 |
 
 Each backend has its own build, tests and benchmark. All three share native
-issuance in the sibling `native/` crate, which is generic over the hash:
-SHA-256 for Binius64 and Longfellow, SHAKE256 for VOLEitH.
+issuance in the sibling `native/` crate.
 
 > ⚠️ Research/educational code. Not suitable for production use.
 
