@@ -36,12 +36,9 @@ jobs:
       - run: cargo test --release --locked
       - run: cargo bench --locked --no-run
 
-      # The x86 runner hashes with single Keccak permutations, so the full
-      # SLH-DSA-SHAKE-128-24 test and the CLI test, which generates a
-      # height-24 XMSS key, run on the ARM macOS runner only.
+      # The x86 runner hashes with single Keccak permutations, so the ignored
+      # tests, the full SLH-DSA-SHAKE-128-24 test and the CLI test, which
+      # generates a height-24 XMSS key, run on the ARM macOS runner only.
       - name: Slow tests (macOS)
         if: runner.os == 'macOS'
-        run: |
-          cargo test --release --locked -- --ignored
-          cargo build --release --locked --bin blindsig
-          python3 tests/cli_test.py target/release/blindsig
+        run: cargo test --release --locked -- --ignored
