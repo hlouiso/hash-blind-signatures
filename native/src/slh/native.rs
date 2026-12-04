@@ -14,6 +14,7 @@ use sha3::Shake256;
 use sha3::digest::{ExtendableOutput, XofReader};
 
 use super::params::{N, SlhParams};
+use crate::keccak::{f1600, f1600x2, one_block, paired, squeeze_block};
 
 /// The instantiation of H_msg, PRF, PRF_msg, F, H and T_l.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -342,8 +343,37 @@ impl SlhCtx {
     fn thash(&self, adrs: &Adrs, data: &[u8]) -> Node {
         match self.family {
             HashFamily::Sha2 => thash(&self.mid, adrs, data),
-            HashFamily::Shake => shake_node(&[&self.pk_seed, &adrs.0, data]),
+            HashFamily::Shake => match one_block(&[&self.pk_seed, &adrs.0, data]) {
+                // PRF, F and H fit in one rate block.
+                Some(mut s) => {
+                    f1600()(&mut s);
+                    let mut out = [0u8; N];
+                    squeeze_block(&s, &mut out);
+                    out
+                }
+                None => shake_node(&[&self.pk_seed, &adrs.0, data]),
+            },
         }
+    }
+
+    /// Whether PRF, F and H go two at a time: SHAKE on a CPU that pairs
+    /// Keccak-f ([`crate::keccak`]).
+    fn paired(&self) -> bool {
+        self.family == HashFamily::Shake && paired()
+    }
+
+    /// Two one-block SHAKE tweakable hashes, computed together.
+    fn thash2(&self, adrs: [&Adrs; 2], x: &[u8], y: &[u8]) -> [Node; 2] {
+        let block = |a: &Adrs, d: &[u8]| {
+            one_block(&[&self.pk_seed, &a.0, d]).expect("PRF, F and H are one block")
+        };
+        let (mut s, mut t) = (block(adrs[0], x), block(adrs[1], y));
+        f1600x2(&mut s, &mut t);
+        [s, t].map(|s| {
+            let mut out = [0u8; N];
+            squeeze_block(&s, &mut out);
+            out
+        })
     }
 
     pub fn h_msg(&self, r: &Node, pk_root: &Node, msg: &[u8]) -> Vec<u8> {
@@ -415,7 +445,29 @@ impl SlhCtx {
 
     fn wots_pkgen_with_scratch(&self, sk_seed: &Node, adrs: &Adrs, ends: &mut [Node]) -> Node {
         let w = self.p.w() as u32;
-        for (i, end) in ends.iter_mut().enumerate() {
+        let mut done = 0;
+        if self.paired() {
+            // Chains i and i + 1 together.
+            for (i, pair) in ends.chunks_exact_mut(2).enumerate() {
+                let (mut sk, mut chain) = ([*adrs; 2], [*adrs; 2]);
+                for k in 0..2 {
+                    let c = (2 * i + k) as u32;
+                    sk[k].set_type_and_clear(WOTS_PRF);
+                    sk[k].set_keypair(adrs.keypair());
+                    sk[k].set_chain(c);
+                    chain[k].set_chain(c);
+                }
+                let mut x = self.thash2([&sk[0], &sk[1]], sk_seed, sk_seed);
+                for j in 0..w - 1 {
+                    chain[0].set_hash(j);
+                    chain[1].set_hash(j);
+                    x = self.thash2([&chain[0], &chain[1]], &x[0], &x[1]);
+                }
+                pair.copy_from_slice(&x);
+            }
+            done = ends.len() & !1;
+        }
+        for (i, end) in ends.iter_mut().enumerate().skip(done) {
             let sk = self.wots_sk(sk_seed, adrs, i as u32);
             let mut a = *adrs;
             a.set_chain(i as u32);
@@ -623,6 +675,9 @@ impl SlhCtx {
                 || self.fors_node(sk_seed, 2 * i, z - 1, adrs),
                 || self.fors_node(sk_seed, 2 * i + 1, z - 1, adrs),
             )
+        } else if self.paired() {
+            let [l, r] = self.fors_node2(sk_seed, [2 * i, 2 * i + 1], z - 1, adrs);
+            (l, r)
         } else {
             (
                 self.fors_node(sk_seed, 2 * i, z - 1, adrs),
@@ -632,6 +687,34 @@ impl SlhCtx {
         a.set_tree_height(z);
         a.set_tree_index(i);
         self.h(&a, &l, &r)
+    }
+
+    /// Nodes `(i[0], z)` and `(i[1], z)` of one FORS tree, with every PRF, F
+    /// and H of the two subtrees paired.
+    fn fors_node2(&self, sk_seed: &Node, i: [u32; 2], z: u32, adrs: &Adrs) -> [Node; 2] {
+        let mut a = [*adrs; 2];
+        if z == 0 {
+            let mut prf = [*adrs; 2];
+            for k in 0..2 {
+                prf[k].set_type_and_clear(FORS_PRF);
+                prf[k].set_keypair(adrs.keypair());
+                prf[k].set_tree_index(i[k]);
+                a[k].set_tree_height(0);
+                a[k].set_tree_index(i[k]);
+            }
+            let sk = self.thash2([&prf[0], &prf[1]], sk_seed, sk_seed);
+            return self.thash2([&a[0], &a[1]], &sk[0], &sk[1]);
+        }
+        let l = self.fors_node2(sk_seed, i.map(|j| 2 * j), z - 1, adrs);
+        let r = self.fors_node2(sk_seed, i.map(|j| 2 * j + 1), z - 1, adrs);
+        let mut children = [[0u8; 2 * N]; 2];
+        for k in 0..2 {
+            a[k].set_tree_height(z);
+            a[k].set_tree_index(i[k]);
+            children[k][..N].copy_from_slice(&l[k]);
+            children[k][N..].copy_from_slice(&r[k]);
+        }
+        self.thash2([&a[0], &a[1]], &children[0], &children[1])
     }
 
     /// Algorithm 16.

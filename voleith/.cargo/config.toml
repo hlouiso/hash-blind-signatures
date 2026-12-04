@@ -1,0 +1,4 @@
+[build]
+# The C++ backend built with -march=armv8.2-a+crypto or -mavx2 -maes -mpclmul -mbmi;
+# carry-less multiplication and AES need the matching target features here.
+rustflags = ["-C", "target-cpu=native"]

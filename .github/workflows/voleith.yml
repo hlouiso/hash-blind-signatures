@@ -3,9 +3,9 @@ name: voleith
 on:
   push:
     branches: [main]
-    paths: ['voleith/**', '.github/workflows/voleith.yml']
+    paths: ['voleith/**', 'native/**', '.github/workflows/voleith.yml']
   pull_request:
-    paths: ['voleith/**', '.github/workflows/voleith.yml']
+    paths: ['voleith/**', 'native/**', '.github/workflows/voleith.yml']
   workflow_dispatch:
 
 concurrency:
@@ -21,48 +21,21 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: voleith
     steps:
       - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - run: cargo test --release --locked
+      - run: cargo bench --locked --no-run
 
-      - name: Install LLVM (macOS)
+      # The x86 runner hashes with single Keccak permutations, so the full
+      # SLH-DSA-SHAKE-128-24 test and the CLI test, which generates a
+      # height-24 XMSS key, run on the ARM macOS runner only.
+      - name: Slow tests (macOS)
         if: runner.os == 'macOS'
-        run: brew install llvm
-
-      - name: Install libc++ (Ubuntu)
-        if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libc++-dev libc++abi-dev
-
-      - name: Configure
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == "macOS" ]]; then
-            LLVM_PREFIX="$(brew --prefix llvm)"
-            CC="$LLVM_PREFIX/bin/clang"
-            CXX="$LLVM_PREFIX/bin/clang++"
-          else
-            CC=clang
-            CXX=clang++
-            export CXXFLAGS="-stdlib=libc++"
-          fi
-
-          cmake -S voleith -B build \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER="$CC" \
-            -DCMAKE_CXX_COMPILER="$CXX"
-
-      - name: Build
-        run: cmake --build build --parallel 4
-
-      # The x86 runner signs with portable Keccak, so the full SLH-DSA test and
-      # the CLI test, which generates a height-24 XMSS key (label slow), run on
-      # the ARM macOS runner only.
-      - name: Test
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            ctest --test-dir build --output-on-failure -LE slow
-          else
-            ctest --test-dir build --output-on-failure
-          fi
+          cargo test --release --locked -- --ignored
+          cargo build --release --locked --bin blindsig
+          python3 tests/cli_test.py target/release/blindsig

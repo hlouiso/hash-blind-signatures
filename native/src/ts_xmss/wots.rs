@@ -35,7 +35,12 @@ pub fn wots_encode(
     public_param: &PublicParam,
     randomness: &Randomness,
 ) -> Option<[u8; V]> {
-    let hash = message_hash(public_param, epoch, randomness, message);
+    encode_message_hash(&message_hash(public_param, epoch, randomness, message))
+}
+
+/// The target-sum encoding of a message hash, read from its first
+/// [`DIGEST_LEN`] bytes, whichever hash function produced it.
+pub fn encode_message_hash(hash: &[u8]) -> Option<[u8; V]> {
     let digest = &hash[..DIGEST_LEN];
 
     if digest[7] >> 7 != 0 || digest[DIGEST_LEN - 1] >> 7 != 0 {

@@ -1,11 +1,12 @@
 //! Target-sum WOTS+. Chain starts derive from the signer seed. The public seed
 //! separates the tweakable hash domains.
 
-use rand::Rng;
+use rand::{CryptoRng, Rng};
 
 use crate::hashes::{
-    CHAIN_LENGTH, DIGEST_LEN, Digest, PUBLIC_PARAM_LEN, PublicParam, V, iterate_hash,
-    recover_public_key, wots_public_key_hash,
+    CHAIN_LENGTH, DIGEST_LEN, Digest, Message, PUBLIC_PARAM_LEN, PublicParam, RANDOMNESS_LEN,
+    Randomness, V, XmssHash, encode_message_hash, iterate_hash, recover_public_key,
+    wots_public_key_hash,
 };
 use crate::slh::native::hmac_sha256;
 
@@ -95,6 +96,73 @@ pub fn compute_wots_chain_ends(
 
 pub fn wots_leaf(param: &PublicParam, epoch: u32, chain_ends: &[Digest; LEN]) -> Digest {
     wots_public_key_hash(param, epoch, chain_ends)
+}
+
+// The same operations for any instance `H`; the functions above are the
+// SHA-256 instance's.
+
+/// The target-sum encoding of `message` under `randomness`, if valid.
+pub fn wots_encode_with<H: XmssHash>(
+    message: &Message,
+    epoch: u32,
+    param: &PublicParam,
+    randomness: &Randomness,
+) -> Option<[u8; LEN]> {
+    encode_message_hash(&H::message_hash(param, epoch, randomness, message))
+}
+
+/// Fresh randomness until the encoding is valid, and that encoding.
+pub fn find_randomness_with<H: XmssHash>(
+    message: &Message,
+    epoch: u32,
+    param: &PublicParam,
+    rng: &mut impl CryptoRng,
+) -> (Randomness, [u8; LEN]) {
+    loop {
+        let mut randomness = [0u8; RANDOMNESS_LEN];
+        rng.fill_bytes(&mut randomness);
+        if let Some(encoding) = wots_encode_with::<H>(message, epoch, param, &randomness) {
+            return (randomness, encoding);
+        }
+    }
+}
+
+/// `steps` hashes along chain `chain`, from position `from`.
+pub fn walk_chain_with<H: XmssHash>(
+    x: &Digest,
+    from: usize,
+    steps: usize,
+    param: &PublicParam,
+    epoch: u32,
+    chain: usize,
+) -> Digest {
+    (from..from + steps).fold(*x, |acc, j| {
+        H::chain_hash(param, epoch, &acc, chain as u8, (j + 1) as u8)
+    })
+}
+
+/// Each chain walked from its start to its digit: the WOTS signature.
+pub fn compute_wots_signature_with<H: XmssHash>(
+    param: &PublicParam,
+    epoch: u32,
+    sk: &[Digest; LEN],
+    encoding: &[u8; LEN],
+) -> [Digest; LEN] {
+    std::array::from_fn(|i| walk_chain_with::<H>(&sk[i], 0, encoding[i] as usize, param, epoch, i))
+}
+
+/// Each chain walked from its tip to its end: the public key a signature
+/// implies.
+pub fn compute_wots_chain_ends_with<H: XmssHash>(
+    param: &PublicParam,
+    epoch: u32,
+    chain_tips: &[Digest; LEN],
+    encoding: &[u8; LEN],
+) -> [Digest; LEN] {
+    std::array::from_fn(|i| {
+        let digit = encoding[i] as usize;
+        walk_chain_with::<H>(&chain_tips[i], digit, MAX_STEPS - digit, param, epoch, i)
+    })
 }
 
 #[cfg(test)]

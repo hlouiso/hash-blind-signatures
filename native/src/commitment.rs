@@ -131,6 +131,91 @@ pub fn tag_midstate(tag: &[u8; TAG_BYTES]) -> [u32; 8] {
     st
 }
 
+/// The three hashes of an HM commitment: m̂ = H_msg(msg), y = H_com(r) and
+/// d = H_sig(enc(M)), the message the signer signs. The commitment itself is
+/// the same for every instance. [`CommitTags`] are the SHA-256 instances;
+/// `crate::shake` has the SHAKE256 ones.
+pub trait CommitHash {
+    fn message_hash(&self, msg: &[u8]) -> [u8; N_Y];
+
+    fn nonce_hash(&self, r: &[GhashElement; N_NONCE]) -> [u8; N_Y];
+
+    fn com_digest(&self, com: &HmCommitment) -> [u8; N_Y];
+
+    fn hm_commit(
+        &self,
+        msg: &[u8],
+        a: &[[GhashElement; N_NONCE]; N_LINES],
+        r: &[GhashElement; N_NONCE],
+    ) -> HmCommitment {
+        hm_commit_digest(&self.message_hash(msg), a, r, self.nonce_hash(r))
+    }
+
+    /// A commitment to `digest` with fresh a and r.
+    fn sample_commitment_for_digest(
+        &self,
+        rng: &mut impl rand::Rng,
+        digest: &[u8; N_Y],
+    ) -> (HmCommitment, [GhashElement; N_NONCE]) {
+        let r = std::array::from_fn(|_| sample_ghash(rng));
+        let a = std::array::from_fn(|_| std::array::from_fn(|_| sample_ghash(rng)));
+        (hm_commit_digest(digest, &a, &r, self.nonce_hash(&r)), r)
+    }
+
+    fn sample_commitment(
+        &self,
+        rng: &mut impl rand::Rng,
+        msg: &[u8],
+    ) -> (HmCommitment, CommitmentOpening) {
+        let (com, r) = self.sample_commitment_for_digest(rng, &self.message_hash(msg));
+        (
+            com,
+            CommitmentOpening {
+                msg: msg.to_vec(),
+                r,
+            },
+        )
+    }
+
+    fn verify_hm_opening(
+        &self,
+        com: &HmCommitment,
+        msg: &[u8],
+        r: &[GhashElement; N_NONCE],
+    ) -> bool {
+        if self.nonce_hash(r) != com.y {
+            return false;
+        }
+
+        let m_hat = encode_digest(&self.message_hash(msg));
+        for (k, m_hat_k) in m_hat.iter().enumerate() {
+            let mut lhs = u128::from_le_bytes(com.b[k]);
+            for (a_ki, r_i) in com.a[k].iter().zip(r) {
+                lhs ^= ghash_mul(u128::from_le_bytes(*a_ki), u128::from_le_bytes(*r_i));
+            }
+            if lhs != u128::from_le_bytes(*m_hat_k) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+impl CommitHash for CommitTags {
+    fn message_hash(&self, msg: &[u8]) -> [u8; N_Y] {
+        CommitTags::message_hash(self, msg)
+    }
+
+    fn nonce_hash(&self, r: &[GhashElement; N_NONCE]) -> [u8; N_Y] {
+        CommitTags::nonce_hash(self, r)
+    }
+
+    fn com_digest(&self, com: &HmCommitment) -> [u8; N_Y] {
+        CommitTags::com_digest(self, com)
+    }
+}
+
+// The inherent methods keep callers free of the trait import.
 impl CommitTags {
     /// m̂ = SHA-256(message tag || msg).
     pub fn message_hash(&self, msg: &[u8]) -> [u8; N_Y] {
@@ -153,7 +238,7 @@ impl CommitTags {
         a: &[[GhashElement; N_NONCE]; N_LINES],
         r: &[GhashElement; N_NONCE],
     ) -> HmCommitment {
-        hm_commit_digest(&self.message_hash(msg), a, r, self.nonce_hash(r))
+        CommitHash::hm_commit(self, msg, a, r)
     }
 
     /// A commitment to `digest` with fresh a and r.
@@ -162,9 +247,7 @@ impl CommitTags {
         rng: &mut impl rand::Rng,
         digest: &[u8; N_Y],
     ) -> (HmCommitment, [GhashElement; N_NONCE]) {
-        let r = std::array::from_fn(|_| sample_ghash(rng));
-        let a = std::array::from_fn(|_| std::array::from_fn(|_| sample_ghash(rng)));
-        (hm_commit_digest(digest, &a, &r, self.nonce_hash(&r)), r)
+        CommitHash::sample_commitment_for_digest(self, rng, digest)
     }
 
     pub fn sample_commitment(
@@ -172,14 +255,7 @@ impl CommitTags {
         rng: &mut impl rand::Rng,
         msg: &[u8],
     ) -> (HmCommitment, CommitmentOpening) {
-        let (com, r) = self.sample_commitment_for_digest(rng, &self.message_hash(msg));
-        (
-            com,
-            CommitmentOpening {
-                msg: msg.to_vec(),
-                r,
-            },
-        )
+        CommitHash::sample_commitment(self, rng, msg)
     }
 
     pub fn verify_hm_opening(
@@ -188,21 +264,7 @@ impl CommitTags {
         msg: &[u8],
         r: &[GhashElement; N_NONCE],
     ) -> bool {
-        if self.nonce_hash(r) != com.y {
-            return false;
-        }
-
-        let m_hat = encode_digest(&self.message_hash(msg));
-        for (k, m_hat_k) in m_hat.iter().enumerate() {
-            let mut lhs = u128::from_le_bytes(com.b[k]);
-            for (a_ki, r_i) in com.a[k].iter().zip(r) {
-                lhs ^= ghash_mul(u128::from_le_bytes(*a_ki), u128::from_le_bytes(*r_i));
-            }
-            if lhs != u128::from_le_bytes(*m_hat_k) {
-                return false;
-            }
-        }
-        true
+        CommitHash::verify_hm_opening(self, com, msg, r)
     }
 }
 

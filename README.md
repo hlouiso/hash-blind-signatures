@@ -14,10 +14,11 @@ instantiations differ in the proof system underneath:
 |---|---|---|---|
 | [`binius64/`](binius64/) | [Binius64](https://github.com/binius-zk/binius64) | SHA-256 | Rust |
 | [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 | Rust |
-| [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 | C/C++ |
+| [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 | Rust |
 
-Each backend has its own build, tests and benchmark. Binius64 and Longfellow
-share native issuance in the sibling `native/` crate.
+Each backend has its own build, tests and benchmark. All three share native
+issuance in the sibling `native/` crate, which is generic over the hash:
+SHA-256 for Binius64 and Longfellow, SHAKE256 for VOLEitH.
 
 > ⚠️ Research/educational code. Not suitable for production use.
 
@@ -59,7 +60,7 @@ the lifetime of SLH-DSA-128-24.
 `signer_pub.bin` is a trust anchor and is not carried by the signature: it has
 to reach the verifier over an authenticated channel.
 
-In both Rust backends, `blindsig keygen --signers n` enables a blind
+In Binius64 and Longfellow, `blindsig keygen --signers n` enables a blind
 multisignature. For XMSS, the signers share one `pk_seed` and one commitment,
 `sign` returns `n` XMSS signatures at a shared epoch, and `prove` aggregates
 them into a single proof. With `--stateless`, the `n` signers hold independent
@@ -69,7 +70,7 @@ SLH-DSA keys. Longfellow verifies an ordered roster of 1–32 distinct keys.
 |---|---|---|
 | `binius64/` | `cargo build --release --bin blindsig` | `target/release/blindsig` |
 | `longfellow/` | `cargo build --release --locked --bin blindsig` | `target/release/blindsig` |
-| `voleith/` | `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j` | `build/blindsig` |
+| `voleith/` | `cargo build --release --locked --bin blindsig` | `target/release/blindsig` |
 
 ## Benchmarks
 
@@ -79,10 +80,10 @@ Run each benchmark from its implementation directory.
 |---|---|---|
 | `binius64/` | `RUSTFLAGS="-C target-cpu=native" RAYON_NUM_THREADS=8 BENCH_MULTI_ITERS=10 cargo bench --bench bench --locked` | the multi-signature sweep |
 | `longfellow/` | `RUSTFLAGS="-C target-cpu=native" RAYON_NUM_THREADS=8 cargo bench --locked --bench bench -- 10` | Rust v2 setup, witness, proof and verification timings |
-| `voleith/` | `./build/bench [iters]` | default: 10 iterations |
+| `voleith/` | `cargo bench --locked --bench bench -- [iters]` | key generation and signing timings; default: 10 iterations |
 
 For stateless SLH, use `cargo bench --locked --bench bench -- --stateless` in
-either Rust backend and `./build/bench --stateless [iters]` in `voleith/`.
+any of the three; `voleith/` takes the iteration count after the flag.
 In Binius64, adding `multi` runs the stateless multi-signature sweep with
 `BENCH_MIN_SIGNERS`, `BENCH_MAX_SIGNERS` and `BENCH_MULTI_ITERS`.
 

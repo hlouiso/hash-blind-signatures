@@ -1,6 +1,7 @@
+/target
+# CMake build trees of the C++ backend this crate replaced
 build*/
 /.cache/
-/compile_commands.json
 __pycache__/
 *.bin
 signer.lock

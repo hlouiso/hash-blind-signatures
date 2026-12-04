@@ -1,6 +1,13 @@
 //! Stateful XMSS with a 24-level authentication path. Smaller research trees
 //! use seed-derived siblings above their actual height. A two-level traversal
 //! stores the top tree and the bottom subtree containing the current epoch.
+//!
+//! Keys and verification are generic over the instance's hashes
+//! ([`XmssHash`]): [`XmssKey`] and the `_with` functions take it as a type
+//! parameter, and [`XmssKeyPair`] and the functions without the suffix are
+//! the SHA-256 instance.
+
+use core::marker::PhantomData;
 
 use rand::{CryptoRng, Rng};
 use rayon::prelude::*;
@@ -10,13 +17,10 @@ use crate::ts_xmss::xmss::{
     XmssPublicKey, XmssSignature as TsXmssSignature, xmss_verify as ts_verify,
 };
 
-use crate::hashes::{
-    DIGEST_LEN, Digest, LOG_LIFETIME, Message, PublicParam, merkle_node, wots_encode,
-};
+use crate::hashes::{DIGEST_LEN, Digest, LOG_LIFETIME, Message, PublicParam, Sha256Xmss, XmssHash};
 use crate::wots::{
-    LEN, PK_SEED_BYTES, SK_SEED_BYTES, build_wots_domain_param, compute_wots_chain_ends,
-    compute_wots_public_key, compute_wots_signature, derive_wots_prf_key, derive_wots_secret_key,
-    derive_wots_secret_key_with, wots_leaf,
+    LEN, PK_SEED_BYTES, SK_SEED_BYTES, build_wots_domain_param, compute_wots_chain_ends_with,
+    compute_wots_signature_with, find_randomness_with, wots_encode_with,
 };
 
 pub const N: usize = DIGEST_LEN;
@@ -37,7 +41,23 @@ pub fn cache_split_height(height: usize) -> usize {
 /// Longfellow's label, shared so both implementations derive the same keys.
 const UPPER_SIBLING_LABEL: &[u8] = b"blind-xmss-longfellow/upper-siblings/v1";
 
-fn build_subtree(
+/// A Merkle parent at `level` (1 for a parent of two leaves) and `index`
+/// within that level.
+pub fn merkle_node_with<H: XmssHash>(
+    param: &PublicParam,
+    level: usize,
+    index: u32,
+    left: &Digest,
+    right: &Digest,
+) -> Digest {
+    assert!(
+        (1..=LOG_LIFETIME).contains(&level),
+        "a parent sits at level 1..={LOG_LIFETIME}"
+    );
+    H::tree_hash(param, (level - 1) as u8, index, left, right)
+}
+
+fn build_subtree<H: XmssHash>(
     sk_seed: &[u8; SK_SEED_BYTES],
     param: &PublicParam,
     s: u32,
@@ -45,15 +65,14 @@ fn build_subtree(
 ) -> Vec<Vec<Digest>> {
     let width = 1usize << subtree_h;
     let base_epoch = (s as u64) << subtree_h;
-    let prf_key = derive_wots_prf_key(sk_seed);
+    let prf_key = H::prf_key(sk_seed);
 
     let leaves: Vec<Digest> = (0..width)
         .into_par_iter()
         .map(|j| {
             let epoch = (base_epoch + j as u64) as u32;
-            let sk = derive_wots_secret_key_with(&prf_key, param, epoch);
-            let public_key = compute_wots_public_key(param, epoch, &sk);
-            wots_leaf(param, epoch, &public_key)
+            let sk = H::chain_starts(&prf_key, param, epoch);
+            H::leaf_hash(param, epoch, &H::chain_ends(param, epoch, &sk))
         })
         .collect();
 
@@ -65,7 +84,7 @@ fn build_subtree(
             .into_par_iter()
             .map(|j| {
                 let index = (base_index + j as u64) as u32;
-                merkle_node(param, h, index, &prev[2 * j], &prev[2 * j + 1])
+                merkle_node_with::<H>(param, h, index, &prev[2 * j], &prev[2 * j + 1])
             })
             .collect();
         levels.push(level);
@@ -73,7 +92,7 @@ fn build_subtree(
     levels
 }
 
-fn build_top(
+fn build_top<H: XmssHash>(
     param: &PublicParam,
     subtree_roots: Vec<Digest>,
     subtree_h: usize,
@@ -85,7 +104,7 @@ fn build_top(
         let level: Vec<Digest> = (0..1usize << (top_h - r))
             .into_par_iter()
             .map(|i| {
-                merkle_node(
+                merkle_node_with::<H>(
                     param,
                     subtree_h + r,
                     i as u32,
@@ -188,7 +207,35 @@ pub fn xmss_verify(root: &Digest, message: &Message, sig: &XmssSignature) -> boo
     ts_verify(&public_key, message, &sig.to_signature(), sig.epoch).is_ok()
 }
 
+/// [`xmss_verify`] under the instance `H`.
+pub fn xmss_verify_with<H: XmssHash>(
+    root: &Digest,
+    message: &Message,
+    sig: &XmssSignature,
+) -> bool {
+    if !epoch_in_tree(sig.epoch, sig.height) {
+        return false;
+    }
+    let param = &sig.public_param;
+    let Some(encoding) = wots_encode_with::<H>(message, sig.epoch, param, &sig.randomness) else {
+        return false;
+    };
+    let ends = compute_wots_chain_ends_with::<H>(param, sig.epoch, &sig.chain_tips, &encoding);
+    let leaf = H::leaf_hash(param, sig.epoch, &ends);
+    climb_with::<H>(param, &leaf, sig.epoch, &sig.merkle_path) == *root
+}
+
 pub fn climb(
+    param: &PublicParam,
+    leaf: &Digest,
+    epoch: u32,
+    merkle_path: &[Digest; LOG_LIFETIME],
+) -> Digest {
+    climb_with::<Sha256Xmss>(param, leaf, epoch, merkle_path)
+}
+
+/// The root an authentication path implies, under the instance `H`.
+pub fn climb_with<H: XmssHash>(
     param: &PublicParam,
     leaf: &Digest,
     epoch: u32,
@@ -204,7 +251,7 @@ pub fn climb(
                 (*sibling, current)
             };
             let parent_index = ((epoch as u64) >> (level + 1)) as u32;
-            merkle_node(param, level + 1, parent_index, &left, &right)
+            merkle_node_with::<H>(param, level + 1, parent_index, &left, &right)
         })
 }
 
@@ -217,14 +264,37 @@ pub fn xmss_expand(
     merkle_path: [Digest; LOG_LIFETIME],
     message: &Message,
 ) -> Option<XmssSignature> {
+    xmss_expand_with::<Sha256Xmss>(
+        pk_seed,
+        height,
+        epoch,
+        randomness,
+        chain_tips,
+        merkle_path,
+        message,
+    )
+}
+
+/// The signature carried by its wire fields, with the root they climb to
+/// under the instance `H`; `None` unless the encoding is valid and the epoch
+/// lies in the tree of height `height`.
+pub fn xmss_expand_with<H: XmssHash>(
+    pk_seed: &[u8; PK_SEED_BYTES],
+    height: usize,
+    epoch: u32,
+    randomness: &crate::hashes::Randomness,
+    chain_tips: [Digest; LEN],
+    merkle_path: [Digest; LOG_LIFETIME],
+    message: &Message,
+) -> Option<XmssSignature> {
     if !epoch_in_tree(epoch, height) {
         return None;
     }
     let param = build_wots_domain_param(pk_seed);
-    let encoding = wots_encode(message, epoch, &param, randomness)?;
-    let chain_ends = compute_wots_chain_ends(&param, epoch, &chain_tips, &encoding);
-    let leaf = wots_leaf(&param, epoch, &chain_ends);
-    let root = climb(&param, &leaf, epoch, &merkle_path);
+    let encoding = wots_encode_with::<H>(message, epoch, &param, randomness)?;
+    let chain_ends = compute_wots_chain_ends_with::<H>(&param, epoch, &chain_tips, &encoding);
+    let leaf = H::leaf_hash(&param, epoch, &chain_ends);
+    let root = climb_with::<H>(&param, &leaf, epoch, &merkle_path);
 
     Some(XmssSignature {
         epoch,
@@ -237,7 +307,8 @@ pub fn xmss_expand(
     })
 }
 
-pub struct XmssKeyPair {
+/// An XMSS signing key of the instance `H`.
+pub struct XmssKey<H: XmssHash> {
     pub pk_seed: [u8; PK_SEED_BYTES],
     pub root: Digest,
     sk_seed: [u8; SK_SEED_BYTES],
@@ -252,9 +323,22 @@ pub struct XmssKeyPair {
 
     upper: Vec<Digest>,
     next_leaf: u64,
+    hash: PhantomData<fn() -> H>,
 }
 
-impl XmssKeyPair {
+/// A key of the SHA-256 instance.
+pub type XmssKeyPair = XmssKey<Sha256Xmss>;
+
+impl<H: XmssHash> Drop for XmssKey<H> {
+    fn drop(&mut self) {
+        for b in self.sk_seed.iter_mut() {
+            // SAFETY: `b` is a valid, aligned byte of `self`.
+            unsafe { core::ptr::write_volatile(b, 0) };
+        }
+    }
+}
+
+impl<H: XmssHash> XmssKey<H> {
     pub fn generate(rng: &mut impl Rng, pk_seed: &[u8; PK_SEED_BYTES]) -> Self {
         let mut sk_seed = [0u8; SK_SEED_BYTES];
         rng.fill_bytes(&mut sk_seed);
@@ -289,19 +373,19 @@ impl XmssKeyPair {
         // When the real tree fits in one subtree, the nodes just built are
         // exactly the authentication-path cache for every signature.
         let (subtree_roots, bottom) = if top_h == 0 {
-            let levels = build_subtree(sk_seed, &param, 0, subtree_h);
+            let levels = build_subtree::<H>(sk_seed, &param, 0, subtree_h);
             (vec![levels[subtree_h][0]], Some((0, levels)))
         } else {
             let roots = (0..1u32 << top_h)
                 .into_par_iter()
-                .map(|s| build_subtree(sk_seed, &param, s, subtree_h)[subtree_h][0])
+                .map(|s| build_subtree::<H>(sk_seed, &param, s, subtree_h)[subtree_h][0])
                 .collect();
             (roots, None)
         };
 
-        let top = build_top(&param, subtree_roots, subtree_h, top_h);
-        let upper = derive_upper_siblings(sk_seed, LOG_LIFETIME - height);
-        let root = climb_upper(&param, &top[top_h][0], &upper, height);
+        let top = build_top::<H>(&param, subtree_roots, subtree_h, top_h);
+        let upper = H::upper_siblings(sk_seed, LOG_LIFETIME - height);
+        let root = climb_upper::<H>(&param, &top[top_h][0], &upper, height);
 
         Self {
             pk_seed: *pk_seed,
@@ -313,6 +397,7 @@ impl XmssKeyPair {
             bottom,
             upper,
             next_leaf: 0,
+            hash: PhantomData,
         }
     }
 
@@ -340,11 +425,11 @@ impl XmssKeyPair {
             return None;
         }
         let param = build_wots_domain_param(pk_seed);
-        if build_top(&param, top[0].clone(), subtree_h, top_h) != top {
+        if build_top::<H>(&param, top[0].clone(), subtree_h, top_h) != top {
             return None;
         }
-        let upper = derive_upper_siblings(sk_seed, LOG_LIFETIME - height);
-        let root = climb_upper(&param, &top[top_h][0], &upper, height);
+        let upper = H::upper_siblings(sk_seed, LOG_LIFETIME - height);
+        let root = climb_upper::<H>(&param, &top[top_h][0], &upper, height);
         Some(Self {
             pk_seed: *pk_seed,
             root,
@@ -355,6 +440,7 @@ impl XmssKeyPair {
             bottom: None,
             upper,
             next_leaf: 0,
+            hash: PhantomData,
         })
     }
 
@@ -389,11 +475,10 @@ impl XmssKeyPair {
         self.next_leaf += 1;
 
         let param = build_wots_domain_param(&self.pk_seed);
-        let (randomness, encoding) =
-            crate::hashes::find_randomness_for_wots_encoding(message, epoch, &param, rng);
+        let (randomness, encoding) = find_randomness_with::<H>(message, epoch, &param, rng);
 
-        let sk = derive_wots_secret_key(&self.sk_seed, &self.pk_seed, epoch);
-        let chain_tips = compute_wots_signature(&param, epoch, &sk, &encoding);
+        let sk = H::chain_starts(&H::prf_key(&self.sk_seed), &param, epoch);
+        let chain_tips = compute_wots_signature_with::<H>(&param, epoch, &sk, &encoding);
         let merkle_path = self.merkle_path(epoch).ok_or(XmssSignError::TreeMismatch)?;
 
         let sig = XmssSignature {
@@ -406,7 +491,7 @@ impl XmssKeyPair {
             height: self.height,
         };
         debug_assert!(
-            xmss_verify(&self.root, message, &sig),
+            xmss_verify_with::<H>(&self.root, message, &sig),
             "a freshly signed message must verify at epoch {epoch}",
         );
         Ok(sig)
@@ -416,7 +501,7 @@ impl XmssKeyPair {
         let s = (epoch as u64 >> self.subtree_h) as u32;
         if self.bottom.as_ref().map(|(cached, _)| *cached) != Some(s) {
             let param = build_wots_domain_param(&self.pk_seed);
-            let built = build_subtree(&self.sk_seed, &param, s, self.subtree_h);
+            let built = build_subtree::<H>(&self.sk_seed, &param, s, self.subtree_h);
             if built[self.subtree_h][0] != self.top[0][s as usize] {
                 return None;
             }
@@ -459,7 +544,7 @@ impl XmssKeyPair {
 
 /// Sibling i above the real tree: HMAC-SHA-256(key, i), truncated, under
 /// key = HMAC-SHA-256(sk_seed, label).
-fn derive_upper_siblings(sk_seed: &[u8; SK_SEED_BYTES], levels: usize) -> Vec<Digest> {
+pub(crate) fn derive_upper_siblings(sk_seed: &[u8; SK_SEED_BYTES], levels: usize) -> Vec<Digest> {
     let key = hmac_sha256(sk_seed, &[UPPER_SIBLING_LABEL]);
     (0..levels)
         .map(|i| {
@@ -471,7 +556,7 @@ fn derive_upper_siblings(sk_seed: &[u8; SK_SEED_BYTES], levels: usize) -> Vec<Di
         .collect()
 }
 
-fn climb_upper(
+fn climb_upper<H: XmssHash>(
     param: &PublicParam,
     subtree_root: &Digest,
     upper: &[Digest],
@@ -481,14 +566,15 @@ fn climb_upper(
         .iter()
         .enumerate()
         .fold(*subtree_root, |current, (i, sibling)| {
-            merkle_node(param, height + i + 1, 0, &current, sibling)
+            merkle_node_with::<H>(param, height + i + 1, 0, &current, sibling)
         })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hashes::MESSAGE_LEN;
+    use crate::hashes::{MESSAGE_LEN, merkle_node};
+    use crate::wots::{compute_wots_public_key, derive_wots_secret_key, wots_leaf};
     use rand::prelude::*;
 
     const TEST_H: usize = 8;
@@ -768,5 +854,29 @@ mod tests {
         assert!(!epoch_in_tree(0, 0) && !epoch_in_tree(0, LOG_LIFETIME + 1));
         assert!(epoch_in_tree((1 << LOG_LIFETIME) - 1, LOG_LIFETIME));
         assert!(!epoch_in_tree(1 << LOG_LIFETIME, LOG_LIFETIME));
+    }
+
+    #[test]
+    fn the_generic_sha256_path_is_the_original() {
+        let (mut kp, mut rng) = keypair(77);
+        let param = build_wots_domain_param(&kp.pk_seed);
+        let sk = derive_wots_secret_key(&[1u8; SK_SEED_BYTES], &kp.pk_seed, 5);
+        assert_eq!(
+            Sha256Xmss::chain_ends(&param, 5, &sk),
+            compute_wots_public_key(&param, 5, &sk)
+        );
+        let msg = message(0x19);
+        let sig = kp.sign(&mut rng, &msg).expect("sign failed");
+        assert!(xmss_verify_with::<Sha256Xmss>(&kp.root, &msg, &sig));
+        for bad in [message(0x1A), msg] {
+            let mut forged = sig.clone();
+            if bad == msg {
+                forged.chain_tips[3][0] ^= 1;
+            }
+            assert_eq!(
+                xmss_verify_with::<Sha256Xmss>(&kp.root, &bad, &forged),
+                xmss_verify(&kp.root, &bad, &forged)
+            );
+        }
     }
 }

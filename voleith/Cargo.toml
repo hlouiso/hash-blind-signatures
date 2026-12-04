@@ -1,0 +1,44 @@
+[package]
+name = "blind-voleith"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+anyhow = "1"
+blind-signatures-native = { path = "../native" }
+bytemuck = "1"
+getrandom = "0.4"
+rand = "0.10"
+rayon = "1"
+sha3 = "0.11"
+smallvec = "1"
+# Upstream swanky, pinned: vectorized AES, and F128b for interop and as the
+# reference the GF(2^128) code is tested against.
+swanky-field = { git = "https://github.com/GaloisInc/swanky.git", rev = "6dcb653149735192ef90ceed47242f40f372f5a7" }
+swanky-field-binary = { git = "https://github.com/GaloisInc/swanky.git", rev = "6dcb653149735192ef90ceed47242f40f372f5a7" }
+vectoreyes = { git = "https://github.com/GaloisInc/swanky.git", rev = "6dcb653149735192ef90ceed47242f40f372f5a7" }
+
+[dev-dependencies]
+hex = "0.4"
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.test]
+opt-level = 3
+
+# `cargo bench -- <args>` reaches only benches/bench.rs, whose options the
+# libtest harnesses of the library and the CLI would reject.
+[lib]
+bench = false
+
+[[bin]]
+name = "blindsig"
+bench = false
+
+[[bench]]
+name = "bench"
+harness = false
