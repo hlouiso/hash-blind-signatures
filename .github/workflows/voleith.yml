@@ -1,0 +1,41 @@
+name: voleith
+
+on:
+  push:
+    branches: [main]
+    paths: ['voleith/**', 'native/**', '.github/workflows/voleith.yml']
+  pull_request:
+    paths: ['voleith/**', 'native/**', '.github/workflows/voleith.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: voleith-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      # .cargo/config.toml builds with target-cpu=native, which on the
+      # virtualized macOS ARM runner loses the AES/PMULL features. This
+      # override applies to aarch64-apple-darwin only; the x86 runner keeps
+      # native.
+      CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS: -C target-cpu=apple-m1
+    defaults:
+      run:
+        working-directory: voleith
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      # The ignored tests generate full-size keys (2^22 SLH-DSA and 2^24 XMSS
+      # leaves), minutes on these runners: run them locally with
+      # `cargo test --release --locked -- --ignored`. Full-size proofs are
+      # covered here without key generation.
+      - run: cargo test --release --locked
+      - run: cargo bench --locked --no-run

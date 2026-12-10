@@ -1,0 +1,74 @@
+[package]
+name = "blind-xmss-binius64"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[lib]
+name = "blind_xmss_binius64"
+path = "src/lib.rs"
+
+bench = false
+
+[[bin]]
+name = "blindsig"
+path = "src/bin/blindsig.rs"
+bench = false
+
+[dependencies]
+blind-signatures-native = { path = "../native" }
+# binius-zk/binius64 at 487127b4 plus binius-zk/binius64#2542, which pads each
+# zero-knowledge round with one coordinate more than the query count, so that
+# the unopened Merkle leaves stay hidden.
+binius-alloc    = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-circuits  = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-core      = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-field     = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-frontend  = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-hash      = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-hash-prover = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-iop       = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-iop-prover = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-ip        = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-ip-prover = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-math      = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-prover    = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-spartan-frontend = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-spartan-prover = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-spartan-verifier = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-transcript = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-utils     = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+binius-verifier  = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+
+anyhow  = "1"
+blake3  = "1"
+digest  = "0.11.2"
+
+rayon   = "1"
+sha2    = "0.11"
+sha3    = "0.11"
+
+rand                = "0.10"
+
+serde   = { version = "1", features = ["derive"] }
+bincode = "1"
+
+[features]
+# For a binius64 that partitions its wiring matrices: skip the check that
+# pinned upstream's wiring addresses fit 63 bits.
+wide-wiring = []
+
+[dev-dependencies]
+hex = "0.4"
+bytes = "1"
+
+[[bench]]
+name    = "bench"
+harness = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.dev]
+opt-level = 3

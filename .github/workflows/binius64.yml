@@ -1,0 +1,46 @@
+name: binius64
+
+on:
+  push:
+    branches: [main]
+    paths: ['binius64/**', 'native/**', '.github/workflows/binius64.yml']
+  pull_request:
+    paths: ['binius64/**', 'native/**', '.github/workflows/binius64.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # .cargo/config.toml builds with target-cpu=native, but the cached
+      # target directory below moves between runners with different CPUs, so
+      # CI builds for the baseline x86-64 instead.
+      RUSTFLAGS: -C target-cpu=x86-64
+    defaults:
+      run:
+        working-directory: binius64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: rewrite ssh to https for cargo deps
+        run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            binius64/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('binius64/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: cargo check
+        run: cargo check
+
+      - name: cargo test
+        run: cargo test --release
+
+      - name: cargo bench --no-run
+        run: cargo bench --locked --no-run
