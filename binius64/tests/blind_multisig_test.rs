@@ -44,12 +44,12 @@ fn blind_multisig_full_roundtrip() {
     let (signers, signatures) = run_signing(&mut rng, &pk_seed, &com, N_SIGNERS);
     let mut blind_sig = user
         .prove(&signatures)
-        .expect("multi-sig proof generation failed");
+        .expect("multisignature proof generation failed");
 
     let verifier = MultiVerifier::new(collect_roots(&signers), pk_seed, TEST_H);
     verifier
         .verify(&blind_sig, &message)
-        .expect("honest blind multi-signature must verify");
+        .expect("honest blind multisignature must verify");
     MultiVerifier::new(collect_roots(&signers), pk_seed, TEST_H - 1)
         .verify(&blind_sig, &message)
         .expect_err("the verifier must bind the signers' height");
@@ -59,7 +59,7 @@ fn blind_multisig_full_roundtrip() {
         blind_sig.proof.extend_from_slice(suffix);
         verifier
             .verify(&blind_sig, &message)
-            .expect_err("multi-signature with trailing bytes must be rejected");
+            .expect_err("multisignature with trailing bytes must be rejected");
         blind_sig.proof.truncate(original_len);
     }
 

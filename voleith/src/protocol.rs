@@ -1,6 +1,7 @@
 //! The blind-signature protocol: the user
-//! commits to the message digest, the signer XMSS-signs the HM digest of
-//! the commitment, and the user unblinds with a VOLEitH proof. XMSS and the
+//! commits to the message digest, the signer XMSS-signs the digest
+//! H_sig(M) of the commitment, and the user proves knowledge of the opening
+//! and the signature with VOLEitH. XMSS and the
 //! HM commitment are the shared native ones, under their SHAKE256 instances
 //! ([`ShakeXmss`], [`XMSS_SHAKE_COMMIT`]).
 
@@ -200,7 +201,7 @@ impl Signer {
 }
 
 /// The signer's response: an XMSS signature without the fields the user
-/// already holds, sent as epoch (little-endian) || randomness || chain tips
+/// already holds, sent as epoch (little-endian) || nonce || chain tips
 /// || authentication path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Response {
@@ -294,7 +295,7 @@ pub fn statement(pk: &PublicKey, digest: &[u8; 32]) -> Statement {
     }
 }
 
-/// `r || a || response || schedule || chain ends`; fails unless the
+/// `r || a || response || schedule || endpoints`; fails unless the
 /// opening is consistent and the response verifies.
 pub fn primary_witness(
     state: &UserState,
@@ -311,7 +312,7 @@ pub fn primary_witness(
         .expand(pk, &d)
         .context("invalid XMSS signer response")?;
     let encoding = wots_encode_with::<ShakeXmss>(&d, sig.epoch, &pk.seed, &sig.randomness)
-        .context("invalid target-sum codeword")?;
+        .context("invalid target-sum encoding")?;
     let mut p = vec![0u8; PRIMARY_BYTES];
     p[..R_BYTES].copy_from_slice(state.r.as_flattened());
     p[R_BYTES..R_BYTES + A_BYTES].copy_from_slice(a.as_flattened().as_flattened());

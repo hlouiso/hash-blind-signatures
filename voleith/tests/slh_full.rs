@@ -1,5 +1,5 @@
 //! SLH-DSA beyond the shared vectors: tags, the SHAKE circuit after a tag
-//! block, WOTS+ endpoints, circuit dimensions and tampering, and the
+//! block, WOTS endpoints, circuit dimensions and tampering, and the
 //! end-to-end proof.
 
 use blind_signatures_native::keccak::RATE as TAG_BYTES;
@@ -137,7 +137,7 @@ fn circuit_checks(p: Params, seed: u8) {
         ("R", sig0 + 3),
         ("a FORS secret", fors0),
         ("a FORS authentication node", fors0 + N * p.a as usize + 15),
-        ("the last WOTS+ value", wots_last),
+        ("the last WOTS value", wots_last),
         ("an XMSS authentication node", xmss_auth),
     ] {
         let mut bad = fx.primary.clone();
@@ -247,7 +247,7 @@ fn toy_protocol() {
     protocol_checks(TOY_W4);
 }
 
-/// Key generation sweeps 2^22 WOTS+ leaves: run with `--ignored`.
+/// Key generation sweeps 2^22 WOTS leaves: run with `--ignored`.
 #[test]
 #[ignore]
 fn shake_128_24_circuit_and_protocol() {

@@ -1,9 +1,9 @@
 // Copyright 2026 The Binius Developers
 // Copyright (c) 2026 leanEthereum
-//! WOTS (Winternitz one-time signature) with target-sum encoding.
+//! WOTS-TS, the target-sum variant of WOTS (Winternitz one-time signature).
 //!
-//! There are no checksum chains. Instead the signer grinds the signature randomness until the
-//! encoding's digits sum to [`TARGET_SUM`], and a verifier that checks the sum knows no digit can
+//! There are no checksum chains. Instead the signer samples nonces until the encoding's digits
+//! sum to [`TARGET_SUM`], and a verifier that checks the sum knows no digit can
 //! have been lowered without another being raised.
 //!
 //! Upstream's `hash_based_sig::wots`, with the hashes of [`super::hashing`].
@@ -184,7 +184,7 @@ fn bytes_to_words(bytes: &[u8], words: &mut [Word]) {
 /// Each run carries its first input through to its last row. The endpoint lookup also checks
 /// that first input against this chain's signature tip.
 ///
-/// Chain tips come in and chain ends go out packed, [`DIGEST_WIRES`] wires per digest.
+/// Chain tips come in and chain endpoints go out packed, [`DIGEST_WIRES`] wires per digest.
 pub fn circuit_recover_public_key(
     h: &XmssHasher<'_>,
     public_param: &[Wire; PUBLIC_PARAM_WIRES],
@@ -324,7 +324,7 @@ pub fn circuit_recover_public_key(
     })
 }
 
-/// In-circuit form of [`wots_public_key_hash`], over packed chain ends.
+/// In-circuit form of [`wots_public_key_hash`], over packed chain endpoints.
 pub fn circuit_wots_public_key_hash(
     h: &XmssHasher<'_>,
     chain_ends: &[[Wire; DIGEST_WIRES]; V],

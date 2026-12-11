@@ -1,4 +1,4 @@
-//! Writes the SHA-256 target-sum XMSS test vectors that the Longfellow tests
+//! Writes the SHA-256 XMSS test vectors that the Longfellow tests
 //! load, to `../test-vectors/xmss/` (or the directory given as the first
 //! argument).
 //!
@@ -209,8 +209,8 @@ fn main() {
                 (
                     "scheme",
                     q(
-                        "target-sum XMSS over SHA-256, (n, v, w, T) = (192, 42, 8, 195), \
-                       128-bit message digest, 24-level path (native/src/ts_xmss)"
+                        "XMSS with WOTS-TS over SHA-256, (lambda, L, w, T) = (128, 42, 8, 195), \
+                       192-bit nonce, hash values and P, 24-level path (native/src/ts_xmss)"
                     ),
                 ),
                 ("log_lifetime", LOG_LIFETIME.to_string()),

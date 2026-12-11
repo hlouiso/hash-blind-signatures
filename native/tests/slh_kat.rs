@@ -1,4 +1,4 @@
-//! The shared SLH-DSA-128-24 vectors of `../test-vectors/slh`, written by
+//! The shared vectors of the SLH-DSA 128-24 sets in `../test-vectors/slh`, written by
 //! binius64's `slh_kat`, in both hash families.
 
 use blind_signatures_native::slh::native::{
@@ -89,14 +89,14 @@ fn shake_vectors_verify() {
     check_verify(HashFamily::Shake);
 }
 
-/// Key generation sweeps 2^22 WOTS+ leaves: run with `--ignored`.
+/// Key generation sweeps 2^22 WOTS leaves: run with `--ignored`.
 #[test]
 #[ignore]
 fn sha2_vectors_sign() {
     check_sign(HashFamily::Sha2);
 }
 
-/// Key generation sweeps 2^22 WOTS+ leaves: run with `--ignored`.
+/// Key generation sweeps 2^22 WOTS leaves: run with `--ignored`.
 #[test]
 #[ignore]
 fn shake_vectors_sign() {

@@ -1,4 +1,4 @@
-//! The five file-based rounds, using a fresh signer roster in each directory.
+//! The five file-based rounds, using fresh signer keys in each directory.
 use anyhow::{Context, Result, bail, ensure};
 use blind_longfellow::{
     MAX_SIGNERS, MultiSetup, Opening, PublicKey, Scheme, Setup, Signature, validate_roster,
@@ -386,7 +386,7 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     let command = args
         .next()
-        .context("usage: blindsig keygen|commit|sign|prove|verify [document] [--dir DIR]")?;
+        .context("usage: blindsig keygen|commit|sign|prove|verify [msg_file] [--dir DIR]")?;
     if matches!(command.as_str(), "help" | "-h" | "--help") {
         println!(
             "blindsig keygen [--stateful | --stateless] [--signers N]
@@ -464,7 +464,7 @@ All commands accept --dir DIRECTORY."
     let scheme = keys[0].scheme();
     match command.as_str() {
         "commit" | "verify" => {
-            let document = fs::read(msg.context("missing document path")?)?;
+            let document = fs::read(msg.context("missing message path")?)?;
             if command == "commit" {
                 return session.commit(scheme, &document);
             }

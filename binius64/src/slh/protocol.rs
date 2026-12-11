@@ -8,7 +8,7 @@
 //! commitment gadget, then PK.seed, PK.root and the PK.seed midstate for the
 //! SLH-DSA gadget.
 //!
-//! The blind multi-signature has n signers, each with an independent SLH-DSA
+//! The blind multisignature has n signers, each with an independent SLH-DSA
 //! key. All of them sign the same commitment digest, and one proof verifies
 //! the n signatures against the one secret commitment. Its public inputs are
 //! m_hat, then the 16 public words of each signer in order. There is no epoch
@@ -192,7 +192,7 @@ impl SlhUser {
         self.prove_multi(&[pk], std::slice::from_ref(sig))
     }
 
-    /// The blind multi-signature: one proof of the opening and of every
+    /// The blind multisignature: one proof of the opening and of every
     /// `sigs[i]` under `pks[i]`.
     pub fn prove_multi(
         &mut self,

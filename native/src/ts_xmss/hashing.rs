@@ -1,6 +1,6 @@
 //! The XMSS hash layer: SHA-256 with the project’s domain-separated byte encodings.
 //!
-//! Every hash input starts with the public parameter and a one-byte tweak,
+//! Every hash input starts with the hash parameter P and a one-byte tweak,
 //! which separates the four call sites. Chain, leaf and message hashes then
 //! carry the epoch; a tree hash carries its level and index instead, after a
 //! constant 64-byte prefix whose midstate is computed once per circuit.
@@ -45,7 +45,7 @@ pub fn prefix(pp: &PublicParam, tweak: u8, epoch: u32) -> [u8; PREFIX_LEN] {
     out
 }
 
-/// SHA-256(pp || 02 || epoch || randomness || message), the full digest. The
+/// SHA-256(P || 02 || epoch || nonce || message), the full digest. The
 /// encoding reads its first [`super::MESSAGE_DIGEST_LEN`] bytes.
 pub fn message_hash(
     pp: &PublicParam,

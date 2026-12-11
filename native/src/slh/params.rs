@@ -13,7 +13,7 @@ pub struct SlhParams {
     pub a: usize,
     /// FORS trees.
     pub k: usize,
-    /// log2 of the Winternitz parameter.
+    /// log2 of the Winternitz radix w.
     pub lg_w: usize,
     /// Message-digest length in bytes.
     pub m: usize,

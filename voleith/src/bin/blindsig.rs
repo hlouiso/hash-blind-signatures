@@ -93,7 +93,7 @@ fn usage(cfg: &Config) {
         "usage: blindsig <keygen|commit|sign|prove|verify|params> [message_file] [-d directory] [--stateful|--stateless]"
     );
     println!(
-        "keygen --stateful (the default) puts XMSS of height {h} underneath,\n2^{h} one-time signatures (the lifetime of SLH-DSA-128-24): each signature
+        "keygen --stateful (the default) puts XMSS of height {h} underneath,\n2^{h} one-time signatures (as in the SP 800-230 sets): each signature
 consumes a leaf and sign rewrites signer_key.bin; keygen sweeps all the
 leaves, a few minutes on 8 cores. keygen --stateless
 puts SLH-DSA-SHAKE-128-24 underneath: sign never rewrites the key. The

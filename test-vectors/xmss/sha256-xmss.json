@@ -1,5 +1,5 @@
 {
-  "scheme": "target-sum XMSS over SHA-256, (n, v, w, T) = (192, 42, 8, 195), 128-bit message digest, 24-level path (native/src/ts_xmss)",
+  "scheme": "XMSS with WOTS-TS over SHA-256, (lambda, L, w, T) = (128, 42, 8, 195), 192-bit nonce, hash values and P, 24-level path (native/src/ts_xmss)",
   "log_lifetime": 24,
   "hashes": [
     {

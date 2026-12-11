@@ -75,8 +75,8 @@ commands:
 options:
   -d, --dir <path>      directory holding the artefacts (default \".\")
       --stateful        keygen only, the default: XMSS of height 24
-                        underneath, 2^24 one-time signatures (the lifetime
-                        of SLH-DSA-128-24). Each signature consumes a leaf,
+                        underneath, 2^24 one-time signatures (as in the
+                        SP 800-230 sets). Each signature consumes a leaf,
                         and sign rewrites signer_key.bin. keygen sweeps all
                         2^24 leaves, about a minute per signer on 8 cores.
       --stateless       keygen only: SLH-DSA-SHA2-128-24 underneath. sign
@@ -87,7 +87,7 @@ options:
                         rebuilds one small subtree instead of the whole key;
                         without it, sign rebuilds the key and rewrites it.
   -n, --signers <n>     number of signers (keygen only, default 1); n > 1
-                        selects the blind multi-signature
+                        selects the blind multisignature
   -h, --help
 ";
 
@@ -346,7 +346,7 @@ fn keygen_stateful(opt: &Options) -> Result<()> {
     for (i, root) in roots.iter().enumerate() {
         println!("  root[{i}]  : {}", hex(root));
     }
-    println!("  pk_seed  : {}", hex(&pk_seed));
+    println!("  P        : {}", hex(&pk_seed));
     println!("  → signer_key.bin ({}, secret)", kb(key_bytes.len()));
     println!("  → signer_pub.bin ({})", kb(pub_bytes.len()));
     println!(

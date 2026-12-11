@@ -167,7 +167,7 @@ fn protocol_checks() {
     wpk.seed[0] ^= 1;
     assert!(
         !protocol::verify_signature(&cfg, &wpk, &message, &proof),
-        "public seed binding"
+        "hash parameter binding"
     );
     let mut wpk = pk;
     wpk.height = 1;

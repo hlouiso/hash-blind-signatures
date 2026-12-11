@@ -1,9 +1,9 @@
 // Copyright 2026 The Binius Developers
 // Copyright (c) 2026 leanEthereum
-//! WOTS (Winternitz one-time signature) with target-sum encoding.
+//! WOTS-TS, the target-sum variant of WOTS (Winternitz one-time signature).
 //!
-//! There are no checksum chains. Instead the signer grinds the signature randomness until the
-//! encoding's digits sum to [`TARGET_SUM`], and a verifier that checks the sum knows no digit can
+//! There are no checksum chains. Instead the signer samples nonces until the encoding's digits
+//! sum to [`TARGET_SUM`], and a verifier that checks the sum knows no digit can
 //! have been lowered without another being raised.
 //!
 //! Upstream's `hash_based_sig::wots`, with the hashes of [`super::hashing`].
@@ -27,8 +27,8 @@ const _: () = assert!(2 * DIGITS_PER_WORD == V);
 /// The encoding is valid exactly when the leftover top bit of *each* word (bits 63 and 127) is
 /// zero and the digits sum to [`TARGET_SUM`].
 ///
-/// Returns `None` when the randomness does not produce a valid encoding, which is the signal the
-/// grinding loop retries on.
+/// Returns `None` when the nonce does not produce a valid encoding, which is the signal the
+/// nonce search retries on.
 pub fn wots_encode(
     message: &Message,
     epoch: u32,
@@ -59,7 +59,7 @@ pub fn encode_message_hash(hash: &[u8]) -> Option<[u8; V]> {
     (encoding.iter().map(|&x| x as usize).sum::<usize>() == TARGET_SUM).then_some(encoding)
 }
 
-/// Draws randomness until it encodes validly, about `2^14.85` attempts on average.
+/// Draws nonces until one encodes validly, about `2^14.85` attempts on average.
 pub fn find_randomness_for_wots_encoding(
     message: &Message,
     epoch: u32,
@@ -120,7 +120,7 @@ pub fn recover_public_key(
     })
 }
 
-/// The Merkle leaf: the hash over the [`V`] concatenated chain ends.
+/// The Merkle leaf: the hash over the [`V`] concatenated chain endpoints.
 pub fn wots_public_key_hash(
     public_param: &PublicParam,
     epoch: u32,

@@ -1,6 +1,6 @@
 //! The XMSS hash layer: SHA-256 with the project’s domain-separated byte encodings.
 //!
-//! Every hash input starts with the public parameter and a one-byte tweak,
+//! Every hash input starts with the hash parameter P and a one-byte tweak,
 //! which separates the four call sites. Chain, leaf and message hashes then
 //! carry the epoch; a tree hash carries its level and index instead, after a
 //! constant 64-byte prefix whose midstate is computed once per circuit.
@@ -8,7 +8,7 @@
 //! In circuit, a node is six big-endian 32-bit words. Witness and public
 //! nodes are packed into three 64-bit wires, eight big-endian bytes each, and
 //! unpacked here, which also keeps every word fed to SHA-256 below 2^32. The
-//! public parameter has the same width.
+//! hash parameter P has the same width.
 
 use binius_circuits::sha256::{State, sha256_compress, sha256_compress_2x};
 use binius_core::word::Word;
@@ -27,7 +27,7 @@ pub const NODE_WORDS: usize = DIGEST_LEN / 4;
 /// A node as big-endian 32-bit words, each in the low half of its wire.
 pub type NodeW = [Wire; NODE_WORDS];
 
-/// The 32-bit words of the public parameter.
+/// The 32-bit words of the hash parameter P.
 const PARAM_WORDS: usize = PUBLIC_PARAM_LEN / 4;
 
 /// The 64-bit words that hold `bytes` eight big-endian bytes at a time.
@@ -48,7 +48,7 @@ pub fn pack_be(w: &mut WitnessFiller<'_>, wires: &[Wire], bytes: &[u8]) {
     }
 }
 
-/// The in-circuit hashes of one public parameter and one epoch.
+/// The in-circuit hashes of one hash parameter P and one epoch.
 ///
 /// The parameter's words, the epoch's bytes and the tree midstate are built
 /// once and shared by every hash, and by every signer of a multisignature.
@@ -146,7 +146,7 @@ impl<'a> XmssHasher<'a> {
         self.s.sha256(init, self.s.assemble(chunks, prefix_bytes))
     }
 
-    /// [`message_hash`], from the randomness as big-endian words.
+    /// [`message_hash`], from the nonce as big-endian words.
     pub fn message(
         &self,
         randomness: &[Wire; 2 * RANDOMNESS_WIRES],

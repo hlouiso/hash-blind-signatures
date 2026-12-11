@@ -11,7 +11,7 @@
 //! digits are computed from the witness and stay secret. Every witness value
 //! is one bit, so the ADRS fields are rewired digest bits.
 //!
-//! Each WOTS+ chain starts at the supplied signature node and its secret
+//! Each WOTS chain starts at the supplied signature node and its secret
 //! digit; the circuit hashes `w - 1` times and selects the required prefix
 //! endpoint once.
 

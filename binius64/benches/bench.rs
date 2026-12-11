@@ -2,7 +2,7 @@
 //! `blind_signatures_native::bench` for the method and the arguments.
 //!
 //! Upstream Binius64 at 487127b4 indexes its wiring matrix with 63 bits, so
-//! a roster whose circuit exceeds about 2^20 AND constraints is reported as
+//! a number of signers whose circuit exceeds about 2^20 AND constraints is reported as
 //! unsupported and ends the sweep.
 
 use std::sync::Arc;
@@ -60,7 +60,7 @@ struct XmssKey {
 }
 
 struct Xmss {
-    /// The pk_seed the signers share.
+    /// The hash parameter P the signers share.
     pk_seed: [u8; PK_SEED_BYTES],
     split: usize,
     keys: Vec<XmssKey>,

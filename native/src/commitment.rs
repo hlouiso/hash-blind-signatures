@@ -1,7 +1,7 @@
 //! Halevi–Micali commitment over GF(2^128) with (n, s, k) = (128, 2, 6).
 //! Field elements use little-endian polynomial-basis encoding.
 //!
-//! Each of the three hashes, m̂ = H_msg(msg), y = H_com(r) and
+//! Each of the three hashes, m̂ = H_app(msg), y = H_com(r) and
 //! d = H_sig(enc(M)), is SHA-256 of a 64-byte tag block followed by its
 //! input. A tag block is ASCII padded with 0xFF, which keeps these inputs
 //! apart from every other SHA-256 input of the scheme (see
@@ -99,7 +99,7 @@ pub const fn tag_block(label: &[u8]) -> [u8; TAG_BYTES] {
     t
 }
 
-/// The tag blocks of H_msg, H_com and H_sig.
+/// The tag blocks of H_app, H_com and H_sig.
 pub struct CommitTags {
     pub message: [u8; TAG_BYTES],
     pub nonce: [u8; TAG_BYTES],
@@ -131,7 +131,7 @@ pub fn tag_midstate(tag: &[u8; TAG_BYTES]) -> [u32; 8] {
     st
 }
 
-/// The three hashes of an HM commitment: m̂ = H_msg(msg), y = H_com(r) and
+/// The three hashes of an HM commitment: m̂ = H_app(msg), y = H_com(r) and
 /// d = H_sig(enc(M)), the message the signer signs. The commitment itself is
 /// the same for every instance. [`CommitTags`] are the SHA-256 instances;
 /// `crate::shake` has the SHAKE256 ones.
@@ -268,7 +268,7 @@ impl CommitTags {
     }
 }
 
-/// m̂ = H_msg(msg) of the stateful scheme.
+/// m̂ = H_app(msg) of the stateful scheme.
 pub fn message_hash(msg: &[u8]) -> [u8; N_Y] {
     XMSS_TAGS.message_hash(msg)
 }

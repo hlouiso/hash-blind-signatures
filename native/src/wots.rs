@@ -1,4 +1,4 @@
-//! Target-sum WOTS+. Chain starts derive from the signer seed. The public seed
+//! WOTS-TS. Chain starts derive from the signer seed. The hash parameter P
 //! separates the tweakable hash domains.
 
 use rand::{CryptoRng, Rng};
@@ -110,7 +110,7 @@ pub fn wots_encode_with<H: XmssHash>(
     encode_message_hash(&H::message_hash(param, epoch, randomness, message))
 }
 
-/// Fresh randomness until the encoding is valid, and that encoding.
+/// Fresh nonces until the encoding is valid: the nonce and its encoding.
 pub fn find_randomness_with<H: XmssHash>(
     message: &Message,
     epoch: u32,

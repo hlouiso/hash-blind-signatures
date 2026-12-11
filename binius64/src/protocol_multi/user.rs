@@ -23,8 +23,8 @@ pub struct MultiUser {
 
 impl MultiUser {
     pub fn new(rng: &mut (impl Rng + CryptoRng), n_signers: usize) -> Self {
-        let (setup, zk_prover) =
-            build_prover_setup_multi(n_signers).expect("failed to build multi-sig prover setup");
+        let (setup, zk_prover) = build_prover_setup_multi(n_signers)
+            .expect("failed to build multisignature prover setup");
         Self::with_setup(Arc::new(setup), Arc::new(zk_prover), rng)
     }
 

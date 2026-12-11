@@ -9,7 +9,7 @@ tree height 24, and stateless **SLH-DSA-SHA2-128-24** (**SLH-DSA-SHAKE-128-24**
 in `voleith/`) from SP 800-230, both with 2^24 signatures. Each proves the same
 statement: that the user holds a valid signature on a commitment opening to
 the message. The commitment, the signature and the leaf index all stay
-secret, so the issued signature is unlinkable to the signing session. The
+secret, so the blind signature is unlinkable to the signing session. The
 instantiations differ in the proof system underneath:
 
 | Directory | Proof system | Hash |
@@ -18,7 +18,8 @@ instantiations differ in the proof system underneath:
 | [`longfellow/`](longfellow/) | [Longfellow v2](https://github.com/longfellow-zk/longfellow-zk) | SHA-256 |
 | [`voleith/`](voleith/) | [VOLE-in-the-head](https://eprint.iacr.org/2023/996) | SHAKE256 |
 
-All three share native issuance in the sibling `native/` crate.
+All three share the native commitment and signing code in the sibling
+`native/` crate.
 
 > ⚠️ Research/educational code. Not suitable for production use.
 
@@ -51,10 +52,11 @@ blindsig verify <msg_file>   # verifier: [PASS]
 to reach the verifier over an authenticated channel.
 
 In Binius64 and Longfellow, `blindsig keygen --signers n` enables a blind
-multisignature. For XMSS, the signers share one `pk_seed` and one commitment,
-`sign` returns `n` XMSS signatures at a shared epoch, and `prove` aggregates
-them into a single proof. With `--stateless`, the `n` signers hold independent
-SLH-DSA keys. Longfellow verifies an ordered roster of 1–32 distinct keys.
+multisignature. For XMSS, the signers share one hash parameter P and one
+commitment, `sign` returns `n` XMSS signatures at a shared epoch, and `prove`
+proves all of them in a single proof. With `--stateless`, the `n` signers hold
+independent SLH-DSA keys. Longfellow verifies an ordered tuple of 1–32 distinct
+public keys.
 
 All three build the same way. From the implementation's directory,
 
@@ -75,19 +77,19 @@ RAYON_NUM_THREADS=8 cargo bench --locked --bench bench -- \
   [--stateful | --stateless] [--signers N] [ITERATIONS]
 ```
 
-Each session runs the protocol on a 10,240-byte document. The user commits.
+Each session runs the protocol on a 10,240-byte message. The user commits.
 Each signer resumes its key from the stored top levels and signs, as
 `blindsig sign` does. The user proves, with witness generation included, and
 the verifier checks the proof. One untimed session warms up and checks that a
-wrong document is rejected. The report gives the mean of each step over
+wrong message is rejected. The report gives the mean of each step over
 `ITERATIONS` sessions (default 10), the mean proof size, and the sizes of the
 commitment and the signature. Key generation and circuit setup run once and
 are not included in the means.
 
 `--signers N` (Binius64 and Longfellow) adds the blind multisignature for
 n = 1, 2, 4, …, N, with the same number of sessions per row; the keys are
-generated once and reused as n grows. In Binius64, a roster beyond the wiring
-capacity of the pinned upstream ends the sweep.
+generated once and reused as n grows. In Binius64, a number of signers beyond the
+wiring capacity of the pinned upstream ends the sweep.
 
 ## License
 

@@ -20,10 +20,10 @@ use sha3::digest::Update;
 pub const R_BYTES: usize = N_NONCE * N_FE;
 /// The HM coefficients `a`.
 pub const A_BYTES: usize = N_LINES * N_NONCE * N_FE;
-/// The signer's XMSS signature: epoch || randomness || chain tips || path.
+/// The signer's XMSS signature: epoch || nonce || chain tips || path.
 pub const XMSS_SIG_BYTES: usize = 4 + RANDOMNESS_LEN + (V + H) * DIGEST_LEN;
 
-/// The primary witness: `r || a || signature || schedule || chain ends`,
+/// The primary witness: `r || a || signature || schedule || endpoints`,
 /// the schedule naming the chain of each of the 99 verifier chain steps.
 pub const PRIMARY_BYTES: usize =
     R_BYTES + A_BYTES + XMSS_SIG_BYTES + NUM_CHAIN_HASHES + V * DIGEST_LEN;

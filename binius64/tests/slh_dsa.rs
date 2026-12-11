@@ -144,7 +144,7 @@ fn multisig_accepts_exactly_the_signer_set() {
     let verifier = SlhVerifier::new_multi(p, zk_verifier.clone(), pks.clone());
     let mut user = SlhUser::with_setup(Arc::new(setup), Arc::new(zk_prover), &mut rng);
 
-    let doc = b"an SLH-DSA blind multi-signature test document";
+    let doc = b"an SLH-DSA blind multisignature test document";
     let com = user.commit(doc);
     let d = com_digest(&com);
     let sigs: Vec<_> = keys[..n].iter().map(|k| k.sign(&d, Some(&node(&mut rng)))).collect();

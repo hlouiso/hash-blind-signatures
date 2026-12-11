@@ -281,7 +281,7 @@ fn commitment_digest(
     )
 }
 
-/// Largest roster with measured in-memory circuit setup and pinned profiles.
+/// Largest number of signers with measured in-memory circuit setup and pinned profiles.
 pub const MAX_SIGNERS: usize = 32;
 
 fn circuit_layout(scheme: Scheme, count: usize) -> Result<Builder> {
@@ -333,8 +333,8 @@ fn circuit_layout(scheme: Scheme, count: usize) -> Result<Builder> {
     )
 }
 
-/// Aggregate circuits are built locally from the scheme and roster length.
-/// Both roles can retain their compiled setup across many documents and rosters.
+/// Multi-signer circuits are built locally from the scheme and the number of signers.
+/// Both roles can retain their compiled setup across many messages and key tuples.
 pub struct MultiSetup {
     circuit: Relation,
     scheme: Scheme,
@@ -355,7 +355,7 @@ impl MultiSetup {
         })
     }
     fn profile(&self) -> PolygeroConfig {
-        // Rate-7 catalog minima for the actual committed-cell count at each roster length.
+        // Rate-7 catalog minima for the actual committed-cell count at each number of signers.
         if self.count == 1 {
             return self.scheme.profile();
         }
@@ -503,7 +503,7 @@ impl Prover {
     ) -> Result<PreparedWitness<'_>> {
         self.prepare_multi(std::slice::from_ref(pk), digest, com, r, &[sig])
     }
-    /// Produce one proof for the ordered roster and the component signatures on one commitment.
+    /// Produce one proof for the ordered key tuple and the component signatures on one commitment.
     pub fn prove_multi(
         &self,
         keys: &[PublicKey],
@@ -582,7 +582,7 @@ impl Verifier {
     pub fn committed_cells(&self) -> usize {
         self.verifier.geometry().circuit().nw()
     }
-    /// Reconstruct the statement from the authenticated public key and original document.
+    /// Reconstruct the statement from the authenticated public key and original message.
     pub fn verify(&self, pk: &PublicKey, msg: &[u8], proof: &[u8]) -> Result<()> {
         self.verify_multi(std::slice::from_ref(pk), msg, proof)
     }

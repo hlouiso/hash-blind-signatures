@@ -1,4 +1,4 @@
-//! Single-signer circuit setup. Public inputs are m_hat || pk_seed || root ||
+//! Single-signer circuit setup. Public inputs are m_hat || P || root ||
 //! epoch mask; the commitment opening, XMSS signature, and epoch are witnesses.
 //! Binius64 fixes the BaseFold component at 96-bit security.
 

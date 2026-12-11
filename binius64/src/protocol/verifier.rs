@@ -12,7 +12,7 @@ use crate::wots::PK_SEED_BYTES;
 
 use super::{BlindSigError, BlindSignature};
 
-/// Verifies under the public key (root, pk_seed, height).
+/// Verifies under the public key (root, P, height).
 pub struct Verifier {
     pub(crate) zk_verifier: Arc<BlindZkVerifier>,
     xmss_root: Digest,

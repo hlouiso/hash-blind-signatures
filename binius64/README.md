@@ -1,7 +1,7 @@
-# Blind XMSS with Binius64
+# Blind signatures with Binius64
 
 Rust implementation of the Binius64-based blind-signature instantiation using
-SHA-256. It also supports the blind multi-signature extension.
+SHA-256. It also implements the blind multisignature.
 
 See the [project README](../README.md) for the protocol overview, CLI usage,
 build command, and benchmarks.

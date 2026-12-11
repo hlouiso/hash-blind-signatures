@@ -27,7 +27,7 @@ pub struct SlhPublicKey {
 /// What the user keeps between the two rounds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SlhUserState {
-    /// m_hat, the tagged SHA-256 digest of the document.
+    /// m_hat, the tagged SHA-256 digest of the message.
     pub digest: [u8; N_Y],
     pub com: HmCommitment,
     pub r: [GhashElement; N_NONCE],

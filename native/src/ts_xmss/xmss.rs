@@ -20,7 +20,7 @@ pub struct XmssPublicKey {
 /// An XMSS signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XmssSignature {
-    /// The ground randomness the encoding is drawn from.
+    /// The nonce, sampled until the encoding is valid.
     pub randomness: Randomness,
     /// Each chain walked as far as its digit.
     pub chain_tips: [Digest; V],
@@ -31,7 +31,7 @@ pub struct XmssSignature {
 /// Why a signature failed to verify.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum XmssVerifyError {
-    /// The randomness does not encode to a valid codeword.
+    /// The nonce does not give a valid encoding.
     InvalidWots,
     /// The authentication path does not reach the committed root.
     InvalidMerklePath,

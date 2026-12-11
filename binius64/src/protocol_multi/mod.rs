@@ -1,4 +1,4 @@
-//! Aggregate variant in which all signers certify one commitment at the same
+//! The blind multisignature: all signers sign one commitment at the same
 //! leaf index and the user proves all XMSS verifications in one proof.
 
 pub mod user;

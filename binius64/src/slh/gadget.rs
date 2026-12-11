@@ -6,7 +6,7 @@
 //! `sha256_compress`. The tweakable hashes resume from the midstate after the
 //! PK.seed block, which is a public input the verifier computes from the key.
 //!
-//! The WOTS+ chains take all w - 1 steps, keeping step s exactly when the digit
+//! The WOTS chains take all w - 1 steps, keeping step s exactly when the digit
 //! is at most s, so the circuit does not depend on the digits. The signature,
 //! R, and therefore the digest, indices and addresses are all private.
 

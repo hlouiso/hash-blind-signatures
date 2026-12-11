@@ -1,6 +1,6 @@
 //! VOLEitH in the benchmark driver the three proof systems share; see
 //! `blind_signatures_native::bench` for the method and the arguments.
-//! VOLEitH has no setup and no blind multi-signature.
+//! VOLEitH has no setup and no blind multisignature.
 
 use anyhow::Context;
 use blind_signatures_native::bench::{self, Backend, Hash, Scheme};
@@ -13,7 +13,7 @@ use blind_voleith::slh_protocol::{
 
 fn parameters(cfg: &Config) -> Vec<String> {
     vec![format!(
-        "GF(2^128) · VOLE trees {} · degree {} · {} grinding bits",
+        "GF(2^128) · GGM trees {} · degree {} · {} grinding bits",
         cfg.tau, cfg.degree, cfg.grind
     )]
 }

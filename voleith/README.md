@@ -1,4 +1,4 @@
-# Blind XMSS with VOLE-in-the-head
+# Blind signatures with VOLE-in-the-head
 
 Rust implementation of the VOLE-in-the-head blind-signature instantiation using
 SHAKE256: FAEST's VOLE layer with degree-64 QuickSilver and PoMFRIT's Keccak

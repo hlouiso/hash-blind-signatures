@@ -3,7 +3,7 @@
 //! SLH-DSA, for the commitment, and for Binius64's own transcript and Merkle
 //! trees.
 //!
-//! Each of the three hashes, m̂ = H_msg(msg), y = H_com(r) and
+//! Each of the three hashes, m̂ = H_app(msg), y = H_com(r) and
 //! d = H_sig(enc(M)), is SHA-256 of a 64-byte tag block followed by its
 //! input. A tag block is ASCII padded with 0xFF, which keeps these inputs
 //! apart from every other SHA-256 input in the scheme:

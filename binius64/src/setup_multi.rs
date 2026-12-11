@@ -1,4 +1,4 @@
-//! Multi-signer setup with public inputs m_hat || pk_seed || roots || epoch
+//! Multi-signer setup with public inputs m_hat || P || roots || epoch
 //! mask. The commitment and the single epoch shared by all XMSS signatures are
 //! secret; the signers share one real height and hence one mask.
 

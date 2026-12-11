@@ -1,5 +1,5 @@
 //! Multi-signer XMSS verification over one secret digest and one secret epoch.
-//! The signers share pk_seed, so one hasher, with its epoch bytes and tree
+//! The signers share P, so one hasher, with its epoch bytes and tree
 //! midstate, serves all of them.
 
 use binius_core::word::Word;

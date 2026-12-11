@@ -5,21 +5,21 @@
 //!   RAYON_NUM_THREADS=8 cargo bench --locked --bench bench -- \
 //!     [--stateful | --stateless] [--signers N] [ITERATIONS]
 //!
-//! A session is the protocol on a 10,240-byte document: the user commits;
+//! A session is the protocol on a 10,240-byte message: the user commits;
 //! each signer resumes its key from the stored top levels at the session's
 //! leaf and signs, as `blindsig sign` does from signer_cache.bin; the user
 //! proves, witness generation included; the verifier verifies. One untimed
-//! session warms up and checks that a wrong document is rejected; the report
+//! session warms up and checks that a wrong message is rejected; the report
 //! gives the mean of each step over the ITERATIONS sessions that follow
 //! (default 10) and the mean proof size. Key generation, at the fixed XMSS
-//! height 24 or for SLH-DSA-128-24, and the circuit setup are timed once and
+//! height 24 or for the SLH-DSA 128-24 sets, and the circuit setup are timed once and
 //! excluded.
 //!
-//! With `--signers N` (default 1) the blind multi-signature follows for
+//! With `--signers N` (default 1) the blind multisignature follows for
 //! n = 1, 2, 4, ..., N, with the same sessions in every row. The keys are
-//! generated once and reused as n grows; the XMSS signers share pk_seed and
-//! sign at one leaf per session. A roster the backend cannot build ends the
-//! sweep.
+//! generated once and reused as n grows; the XMSS signers share the hash
+//! parameter P and sign at one leaf per session. A number of signers the
+//! backend cannot build ends the sweep.
 
 use std::time::Instant;
 
@@ -30,9 +30,9 @@ use crate::hashes::{LOG_LIFETIME, TARGET_SUM, V, W};
 /// The underlying signature scheme, as `blindsig keygen` names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scheme {
-    /// Target-sum XMSS at the fixed height.
+    /// XMSS with WOTS-TS at the fixed height.
     Stateful,
-    /// SLH-DSA-128-24.
+    /// SLH-DSA-SHA2-128-24 or SLH-DSA-SHAKE-128-24.
     Stateless,
 }
 
@@ -43,7 +43,7 @@ pub enum Hash {
     Shake256,
 }
 
-/// The size of the document of every session.
+/// The size of the message of every session.
 pub const DOCUMENT_BYTES: usize = 10 * 1024;
 
 /// One proof system and scheme, as the driver runs it.
@@ -51,15 +51,15 @@ pub trait Backend: Sized {
     /// The proof system, as the report names it.
     const NAME: &'static str;
     const HASH: Hash;
-    /// The largest roster; 1 without a blind multi-signature.
+    /// The largest number of signers; 1 without a blind multisignature.
     const MAX_SIGNERS: usize;
-    /// The prover's and the verifier's setup for one roster length.
+    /// The prover's and the verifier's setup for one number of signers.
     type Setup;
     /// The user's state between commit and prove.
     type Session;
     /// One signer's response.
     type Signature;
-    /// The blind (multi-)signature.
+    /// The blind (multi)signature.
     type Proof;
 
     fn new(scheme: Scheme) -> anyhow::Result<Self>;
@@ -69,7 +69,7 @@ pub trait Backend: Sized {
     fn keygen(&mut self) -> anyhow::Result<()>;
     /// Builds the prover and the verifier for the first `n` signers.
     fn setup(&mut self, n: usize) -> anyhow::Result<Self::Setup>;
-    /// Whether a `setup` error means the backend cannot build the roster,
+    /// Whether a `setup` error means the backend cannot build the circuit for n,
     /// which ends the sweep rather than the run.
     fn unsupported(_err: &anyhow::Error) -> bool {
         false
@@ -167,7 +167,7 @@ pub fn main<X: Backend, S: Backend>() -> anyhow::Result<()> {
     }
 }
 
-/// Means over the timed sessions of one roster length.
+/// Means over the timed sessions for one number of signers n.
 struct Row {
     n: usize,
     commit: f64,
@@ -196,7 +196,7 @@ fn run<B: Backend>(args: &Args) -> anyhow::Result<()> {
         "{}",
         if B::MAX_SIGNERS == 1 {
             format!(
-                "{} has no blind multi-signature: --signers takes only 1",
+                "{} has no blind multisignature: --signers takes only 1",
                 B::NAME
             )
         } else {
@@ -210,7 +210,7 @@ fn run<B: Backend>(args: &Args) -> anyhow::Result<()> {
 
     let scheme = match (args.scheme, B::HASH) {
         (Scheme::Stateful, hash) => format!(
-            "target-sum XMSS over {}, h = {LOG_LIFETIME}, WOTS+ v = {V}, w = {}, target sum {TARGET_SUM}",
+            "XMSS with WOTS-TS over {}, h = {LOG_LIFETIME}, L = {V}, w = {}, T = {TARGET_SUM}",
             match hash {
                 Hash::Sha256 => "SHA-256",
                 Hash::Shake256 => "SHAKE256",
@@ -221,7 +221,7 @@ fn run<B: Backend>(args: &Args) -> anyhow::Result<()> {
         (Scheme::Stateless, Hash::Shake256) => "SLH-DSA-SHAKE-128-24".to_owned(),
     };
     println!(
-        "{} · {scheme} · {} sessions per roster · {} threads",
+        "{} · {scheme} · {} sessions for each n · {} threads",
         B::NAME,
         args.iterations,
         rayon::current_num_threads()
@@ -229,7 +229,7 @@ fn run<B: Backend>(args: &Args) -> anyhow::Result<()> {
     for line in backend.parameters() {
         println!("  {line}");
     }
-    println!("  document {DOCUMENT_BYTES} B; key generation and setup excluded from the means\n");
+    println!("  message {DOCUMENT_BYTES} B; key generation and setup excluded from the means\n");
 
     let mut keys = 0;
     let mut epoch = 0u64;
@@ -262,7 +262,7 @@ fn run<B: Backend>(args: &Args) -> anyhow::Result<()> {
         epoch += 1;
         ensure!(
             !backend.verify(&setup, &wrong, &warm.proof),
-            "{} accepted a blind signature on the wrong document",
+            "{} accepted a blind signature on the wrong message",
             B::NAME
         );
         let mut total = [0.0; 5];
@@ -296,7 +296,7 @@ fn run<B: Backend>(args: &Args) -> anyhow::Result<()> {
         if args.signers > 1 {
             if n == 1 {
                 println!(
-                    "\n  Blind multi-signature, means over {} sessions per row",
+                    "\n  Blind multisignature, means over {} sessions per row",
                     args.iterations
                 );
                 println!(
@@ -325,7 +325,7 @@ fn run<B: Backend>(args: &Args) -> anyhow::Result<()> {
             );
         }
     }
-    println!("\n  Every proof verified; a wrong document was rejected.");
+    println!("\n  Every proof verified; a wrong message was rejected.");
     Ok(())
 }
 

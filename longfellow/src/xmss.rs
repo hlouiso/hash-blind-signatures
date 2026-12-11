@@ -1,5 +1,5 @@
-//! Target-sum XMSS. All 99 compression slots have the same shape irrespective
-//! of the hidden codeword. Each nonempty chain has one contiguous run.
+//! XMSS with WOTS-TS. All 99 pooled chain steps (slots) have the same shape
+//! irrespective of the hidden digits. Each nonempty chain has one contiguous run.
 use crate::layout::{Builder, ONE, Wire, ZERO, const_bytes, constants, state, widen};
 use blind_signatures_native::{
     hashes::{

@@ -13,7 +13,7 @@ use crate::wots::PK_SEED_BYTES;
 
 use super::{BlindMultiSigError, BlindMultiSignature};
 
-/// Verifies under n roots that share one pk_seed and one real height.
+/// Verifies under n roots that share one hash parameter P and one real height.
 pub struct MultiVerifier {
     zk_verifier: Arc<BlindZkVerifier>,
     roots: Vec<Digest>,
@@ -24,7 +24,7 @@ pub struct MultiVerifier {
 impl MultiVerifier {
     pub fn new(roots: Vec<Digest>, pk_seed: [u8; PK_SEED_BYTES], height: usize) -> Self {
         let zk_verifier = build_verifier_setup_multi(roots.len())
-            .expect("failed to build multi-sig verifier setup");
+            .expect("failed to build multisignature verifier setup");
         Self::with_zk_verifier(Arc::new(zk_verifier), roots, pk_seed, height)
     }
 

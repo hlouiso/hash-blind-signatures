@@ -6,10 +6,10 @@
 //! `SHAKE256(APP_PREFIX || len(domain) || domain || data)` ([`shake_th`]):
 //!
 //! ```text
-//! message = domain pp || 02 || epoch,          data randomness || message  (32 bytes)
-//! chain   = domain x || 00,                     data pp || epoch || chain || position
-//! leaf    = domain pp || 03 || epoch,           data the chain ends
-//! tree    = domain pp || 01 || level || index,  data left || right
+//! message = domain P || 02 || epoch,          data nonce || message  (32 bytes)
+//! chain   = domain x || 00,                    data P || epoch || chain || position
+//! leaf    = domain P || 03 || epoch,           data the chain endpoints
+//! tree    = domain P || 01 || level || index,  data left || right
 //! m̂, y, d = domains "MSG", "HMy" and "HMd"      (32 bytes)
 //! ```
 //!

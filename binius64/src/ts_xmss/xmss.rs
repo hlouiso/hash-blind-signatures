@@ -50,18 +50,18 @@ impl XmssSignatureWires {
     }
 }
 
-/// In-circuit form of [`xmss_verify`] at the hasher's public parameter and epoch.
+/// In-circuit form of [`xmss_verify`] at the hasher's hash parameter P and epoch.
 ///
 /// Three checks are stacked:
-/// 1. the randomness encodes to a valid codeword, and the chains walk from their tips to the
+/// 1. the nonce gives a valid encoding, and the chains walk from their tips to the
 ///    Winternitz public key,
-/// 2. those chain ends hash into the Merkle leaf,
+/// 2. those chain endpoints hash into the Merkle leaf,
 /// 3. the authentication path links that leaf to the committed root.
 ///
 /// # Arguments
 ///
-/// - `h`: the hasher of the signer's public parameter and the epoch, which also bounds the epoch.
-/// - `public_param`: the packed public parameter `h` was built on.
+/// - `h`: the hasher of the signer's hash parameter P and the epoch, which also bounds the epoch.
+/// - `public_param`: the packed P that `h` was built on.
 /// - `merkle_root`: the signer's committed root, packed.
 /// - `message`: the 32-byte message as big-endian words with empty high halves.
 /// - `signature`: the signature's witness wires.
