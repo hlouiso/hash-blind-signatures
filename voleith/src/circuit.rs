@@ -7,7 +7,8 @@ use crate::keccak;
 use crate::proof::{Dims, Relation};
 use blind_signatures_native::commitment::{N_FE, N_LINES, N_NONCE};
 use blind_signatures_native::hashes::{
-    DIGEST_LEN, LOG_LIFETIME as H, NUM_CHAIN_HASHES, RANDOMNESS_LEN, TARGET_SUM, V, W,
+    DIGEST_LEN, Digest, LOG_LIFETIME as H, MESSAGE_DIGEST_LEN, NUM_CHAIN_HASHES, PublicParam,
+    RANDOMNESS_LEN, TARGET_SUM, V, W,
 };
 use blind_signatures_native::shake::{
     APP_PREFIX, TWEAK_CHAIN, TWEAK_LEAF, TWEAK_MESSAGE, TWEAK_TREE,
@@ -43,8 +44,8 @@ fn digit_bit(i: usize) -> usize {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Statement {
     pub message: [u8; 32],
-    pub pk_seed: [u8; 16],
-    pub root: [u8; 16],
+    pub pk_seed: PublicParam,
+    pub root: Digest,
     /// The signer's real XMSS height, in `1..=24`.
     pub height: u8,
 }
@@ -168,15 +169,36 @@ impl<E: Engine> Circuit<'_, E> {
             .collect()
     }
 
-    /// Nodes are 128 Boolean wires in the polynomial basis of GF(2^128).
-    /// Multiplying the packed difference by the selector binds all 128
+    /// Nodes are Boolean wires, packed 128 at a time in the polynomial basis
+    /// of GF(2^128).
+    pub fn pack_node(&self, bits: &[E::Bit]) -> Vec<E::Field> {
+        bits.chunks(128).map(|c| self.e.pack(c)).collect()
+    }
+
+    /// The `bits` witness bits of a node packed by [`Self::pack_node`].
+    pub fn node_witness(&mut self, packed: &[E::Field], bits: usize) -> Bits<E> {
+        let mut out = Vec::with_capacity(bits);
+        for x in packed {
+            let width = (bits - out.len()).min(128);
+            out.extend(self.e.field_witness(x, width));
+        }
+        out
+    }
+
+    /// Multiplying each packed difference by the selector binds its 128
     /// output bits with one field constraint; the witness supplies them.
     pub fn select_node(&mut self, flag: &E::Bit, yes: &[E::Bit], no: &[E::Bit]) -> Bits<E> {
-        let base = self.e.pack(no);
         let f = self.e.pack(core::slice::from_ref(flag));
-        let diff = self.e.fadd(&self.e.pack(yes), &base);
-        let x = self.e.fadd(&self.e.product(&f, &diff), &base);
-        self.e.field_witness(&x, 128)
+        let x: Vec<_> = self
+            .pack_node(yes)
+            .iter()
+            .zip(self.pack_node(no))
+            .map(|(y, base)| {
+                let diff = self.e.fadd(y, &base);
+                self.e.fadd(&self.e.product(&f, &diff), &base)
+            })
+            .collect();
+        self.node_witness(&x, no.len())
     }
 
     pub fn ordered_nodes(&mut self, swap: &E::Bit, node: &[E::Bit], sibling: &[E::Bit]) -> Bits<E> {
@@ -266,8 +288,10 @@ impl<E: Engine> Circuit<'_, E> {
     }
 
     pub fn equal_field(&mut self, a: &[E::Bit], b: &[E::Bit]) {
-        let x = self.e.fadd(&self.e.pack(a), &self.e.pack(b));
-        self.e.zero(&x);
+        for (a, b) in self.pack_node(a).iter().zip(self.pack_node(b)) {
+            let x = self.e.fadd(a, &b);
+            self.e.zero(&x);
+        }
     }
 
     fn packed_bit(&self, b: &E::Bit) -> E::Field {
@@ -303,7 +327,7 @@ impl<E: Engine> Circuit<'_, E> {
         msg_dom.extend_from_slice(&epoch_be);
         let mut msg = nonce;
         msg.extend(d);
-        let digest = self.hash(&msg_dom, &msg, 16);
+        let digest = self.hash(&msg_dom, &msg, MESSAGE_DIGEST_LEN);
         self.e.zero_bit(&digest[63]);
         self.e.zero_bit(&digest[127]);
         let (mut coords, mut tips, mut ends) = (Vec::new(), Vec::new(), Vec::new());
@@ -317,22 +341,26 @@ impl<E: Engine> Circuit<'_, E> {
             let mut term = digit.clone();
             term.resize(9, self.e.constant(false));
             total = self.add(&total, &term, false);
-            tips.push(self.e.pack(&self.input(SIG_OFFSET + 28 + 16 * i, 16)));
-            let end = self.input(ENDPOINTS_OFFSET + 16 * i, 16);
-            ends.push(self.e.pack(&end));
+            let tip = self.input(SIG_OFFSET + 28 + DIGEST_LEN * i, DIGEST_LEN);
+            tips.push(self.pack_node(&tip));
+            let end = self.input(ENDPOINTS_OFFSET + DIGEST_LEN * i, DIGEST_LEN);
+            ends.push(self.pack_node(&end));
             endpoints.extend(end);
             let complete = self.equal(&digit, &seven);
-            let x = self.e.product(
-                &self.packed_bit(&complete),
-                &self.e.fadd(&tips[i], &ends[i]),
-            );
-            self.e.zero(&x);
+            let complete = self.packed_bit(&complete);
+            for (t, e) in tips[i].iter().zip(&ends[i]) {
+                let x = self.e.product(&complete, &self.e.fadd(t, e));
+                self.e.zero(&x);
+            }
         }
         let target = self.number(TARGET_SUM as u64, 9);
         self.equal_field(&total, &target);
         let one = self.e.pack(&self.number(1, 1));
-        let (mut prev_index, mut prev_pos, mut prev_out) =
-            (self.number(0, 8), self.number(0, 3), self.number(0, 128));
+        let (mut prev_index, mut prev_pos, mut prev_out) = (
+            self.number(0, 8),
+            self.number(0, 3),
+            self.number(0, 8 * DIGEST_LEN),
+        );
         for step in 0..NUM_CHAIN_HASHES {
             let index = self.input(SCHEDULE_OFFSET + step, 1);
             let flags = self.chain_flags(&index);
@@ -355,12 +383,18 @@ impl<E: Engine> Circuit<'_, E> {
                 );
                 self.e.zero(&x);
             }
-            let mut sel_tip = self.e.product(&flags[0], &tips[0]);
-            let mut sel_end = self.e.product(&flags[0], &ends[0]);
+            let select = |nodes: &[Vec<E::Field>]| -> Vec<E::Field> {
+                (0..nodes[0].len())
+                    .map(|k| {
+                        (1..V).fold(self.e.product(&flags[0], &nodes[0][k]), |s, i| {
+                            self.e.fadd(&s, &self.e.product(&flags[i], &nodes[i][k]))
+                        })
+                    })
+                    .collect()
+            };
+            let (sel_tip, sel_end) = (select(&tips), select(&ends));
             let mut sel_coord = self.e.product(&flags[0], &coords[0]);
             for i in 1..V {
-                sel_tip = self.e.fadd(&sel_tip, &self.e.product(&flags[i], &tips[i]));
-                sel_end = self.e.fadd(&sel_end, &self.e.product(&flags[i], &ends[i]));
                 sel_coord = self
                     .e
                     .fadd(&sel_coord, &self.e.product(&flags[i], &coords[i]));
@@ -369,13 +403,12 @@ impl<E: Engine> Circuit<'_, E> {
             let start = self.select(&same, &prev_pos, &coordinate);
             let position = self.add(&start, &self.number(1, 3), true);
             let sf = self.packed_bit(&same);
-            let x = self.e.fadd(
-                &self
-                    .e
-                    .product(&sf, &self.e.fadd(&sel_tip, &self.e.pack(&prev_out))),
-                &sel_tip,
-            );
-            let in_node = self.e.field_witness(&x, 128);
+            let x: Vec<_> = sel_tip
+                .iter()
+                .zip(self.pack_node(&prev_out))
+                .map(|(t, p)| self.e.fadd(&self.e.product(&sf, &self.e.fadd(t, &p)), t))
+                .collect();
+            let in_node = self.node_witness(&x, 8 * DIGEST_LEN);
             let mut chain_dom = in_node;
             chain_dom.extend(self.number(TWEAK_CHAIN as u64, 8));
             let mut chain_data = seed.clone();
@@ -384,23 +417,23 @@ impl<E: Engine> Circuit<'_, E> {
             let mut position_byte = position.clone();
             position_byte.resize(8, self.e.constant(false));
             chain_data.extend(position_byte);
-            let out_node = self.hash(&chain_dom, &chain_data, 16);
+            let out_node = self.hash(&chain_dom, &chain_data, DIGEST_LEN);
             let last = self.equal(&position, &seven);
-            let x = self.e.product(
-                &self.packed_bit(&last),
-                &self.e.fadd(&sel_end, &self.e.pack(&out_node)),
-            );
-            self.e.zero(&x);
+            let last = self.packed_bit(&last);
+            for (e, o) in sel_end.iter().zip(self.pack_node(&out_node)) {
+                let x = self.e.product(&last, &self.e.fadd(e, &o));
+                self.e.zero(&x);
+            }
             (prev_index, prev_pos, prev_out) = (index, position, out_node);
         }
         self.equal_field(&prev_pos, &seven);
         let mut leaf_dom = seed.clone();
         leaf_dom.extend(self.number(TWEAK_LEAF as u64, 8));
         leaf_dom.extend_from_slice(&epoch_be);
-        let mut node = self.hash(&leaf_dom, &endpoints, 16);
+        let mut node = self.hash(&leaf_dom, &endpoints, DIGEST_LEN);
         let mut idx = epoch;
         for level in 0..H {
-            let sibling = self.input(SIG_OFFSET + 28 + 42 * 16 + level * 16, 16);
+            let sibling = self.input(SIG_OFFSET + 28 + (V + level) * DIGEST_LEN, DIGEST_LEN);
             let children = self.ordered_nodes(&idx[0].clone(), &node, &sibling);
             idx.remove(0);
             idx.push(self.e.constant(false));
@@ -408,7 +441,7 @@ impl<E: Engine> Circuit<'_, E> {
             tree_dom.extend(self.number(TWEAK_TREE as u64, 8));
             tree_dom.extend(self.number(level as u64, 8));
             tree_dom.extend_from_slice(&idx);
-            node = self.hash(&tree_dom, &children, 16);
+            node = self.hash(&tree_dom, &children, DIGEST_LEN);
         }
         let root = self.constant(&st.root);
         self.equal_field(&node, &root);
@@ -422,7 +455,7 @@ impl<E: Engine> Circuit<'_, E> {
 }
 
 /// Keccak permutations of the statement.
-pub const PERMUTATIONS: usize = 109 + H;
+pub const PERMUTATIONS: usize = 111 + H;
 
 impl Relation for Statement {
     fn version(&self) -> [u8; 8] {
@@ -445,18 +478,19 @@ impl Relation for Statement {
     /// hashes keep the whole state between absorptions and only the digest
     /// at their end; degrees 16 and 32 finish at a full-state snapshot.
     /// Each path node supplies a sibling and the selected left child as
-    /// bits, with one packed field constraint to enforce the ordering.
+    /// bits, with one packed field constraint per 128 bits to enforce the
+    /// ordering.
     fn dims(&self, degree: usize) -> Dims {
         let last = if degree == 64 {
-            6 * 1600 + 2 * 256 + (1 + 99 + 1 + H) * 128
+            8 * 1600 + 2 * 256 + 128 + (99 + 1 + H) * 8 * DIGEST_LEN
         } else {
             0
         };
         let keccak_bits = PERMUTATIONS * 1600 * keccak::snapshots(degree) + last;
         Dims {
             primary_bytes: PRIMARY_BYTES,
-            witness_bits: 32000 + 256 * H + keccak_bits,
-            constraints: 5642 + H + keccak_bits,
+            witness_bits: 43712 + 384 * H + keccak_bits,
+            constraints: 5883 + 2 * H + keccak_bits,
             permutations: PERMUTATIONS,
         }
     }

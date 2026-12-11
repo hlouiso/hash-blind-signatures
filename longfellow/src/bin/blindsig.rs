@@ -93,12 +93,13 @@ impl Session {
         validate_roster(&keys)?;
         Ok(keys)
     }
-    fn write_top(
+    /// Caches the top tree levels; XMSS nodes have 24 bytes, SLH nodes 16.
+    fn write_top<const N: usize>(
         &self,
         index: usize,
         secret: &[u8],
         first: usize,
-        levels: &[Vec<[u8; 16]>],
+        levels: &[Vec<[u8; N]>],
     ) -> Result<()> {
         let mut out = vec![first.try_into()?];
         for level in levels {
@@ -110,7 +111,12 @@ impl Session {
         ));
         self.write(&cache_name(index), &out)
     }
-    fn top(&self, index: usize, secret: &[u8], h: usize) -> Option<(usize, Vec<Vec<[u8; 16]>>)> {
+    fn top<const N: usize>(
+        &self,
+        index: usize,
+        secret: &[u8],
+        h: usize,
+    ) -> Option<(usize, Vec<Vec<[u8; N]>>)> {
         let data = self.read(&cache_name(index)).ok()?;
         let (body, tag) = data.split_at_checked(data.len().checked_sub(32)?)?;
         if hmac_sha256(secret, &[b"blind-longfellow-v2/signer-cache", body]) != tag {
@@ -123,8 +129,8 @@ impl Session {
         }
         let mut levels = Vec::new();
         for z in first..=h {
-            let (level, remaining) = rest.split_at_checked(16usize.checked_shl((h - z) as u32)?)?;
-            levels.push(level.as_chunks::<16>().0.to_vec());
+            let (level, remaining) = rest.split_at_checked(N.checked_shl((h - z) as u32)?)?;
+            levels.push(level.as_chunks::<N>().0.to_vec());
             rest = remaining;
         }
         rest.is_empty().then_some((first, levels))

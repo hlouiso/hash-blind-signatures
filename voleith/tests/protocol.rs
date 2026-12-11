@@ -15,8 +15,8 @@ fn witness_counts_match_the_paper_parameters() {
     let primary = protocol::primary_witness(&state, &pk, &sig).unwrap();
     let st = protocol::statement(&pk, &state.digest);
     let dims = st.dims(cfg.degree);
-    assert_eq!(dims.witness_bits, 489_856);
-    assert_eq!(cfg.layout(&dims).size, 500_175);
+    assert_eq!(dims.witness_bits, 522_176);
+    assert_eq!(cfg.layout(&dims).size, 532_495);
     let w = cfg.witness(&st, &primary).unwrap();
     assert_eq!(w.len() * 8, dims.witness_bits);
 

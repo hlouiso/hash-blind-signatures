@@ -39,11 +39,11 @@ pub fn wots_encode(
 }
 
 /// The target-sum encoding of a message hash, read from its first
-/// [`DIGEST_LEN`] bytes, whichever hash function produced it.
+/// [`MESSAGE_DIGEST_LEN`] bytes, whichever hash function produced it.
 pub fn encode_message_hash(hash: &[u8]) -> Option<[u8; V]> {
-    let digest = &hash[..DIGEST_LEN];
+    let digest = &hash[..MESSAGE_DIGEST_LEN];
 
-    if digest[7] >> 7 != 0 || digest[DIGEST_LEN - 1] >> 7 != 0 {
+    if digest[7] >> 7 != 0 || digest[MESSAGE_DIGEST_LEN - 1] >> 7 != 0 {
         return None; // the leftover top bit of each 64-bit word must be zero
     }
     let bit = |j: usize| (digest[j / 8] >> (j % 8)) & 1;

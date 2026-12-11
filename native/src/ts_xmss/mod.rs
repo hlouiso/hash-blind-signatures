@@ -10,6 +10,9 @@
 //!   instance.
 //! - The Merkle path has [`LOG_LIFETIME`] = 24 levels instead of 32, the
 //!   lifetime of SLH-DSA-128-24.
+//! - Hash values and the public parameter have 24 bytes instead of 16, the
+//!   n of the SHA-256/192 parameter sets of NIST SP 800-208. The encoding
+//!   still reads [`MESSAGE_DIGEST_LEN`] = 16 bytes of the message hash.
 //!
 //! The parameters, the target-sum encoding and the pooled chain walk are
 //! upstream's. Integer fields are little-endian:
@@ -17,8 +20,8 @@
 //! ```text
 //! message = pp || 02 || epoch || randomness || message              (full digest)
 //! chain   = pp || 00 || epoch || node || chain || position          (one block)
-//! leaf    = pp || 01 || epoch || chain ends                         (11 blocks)
-//! tree    = (pp || 03 || 0^47) || level || index || left || right  (constant first block)
+//! leaf    = pp || 01 || epoch || chain ends                         (17 blocks)
+//! tree    = (pp || 03 || 0^39) || level || index || left || right  (constant first block)
 //! ```
 //!
 //! Chain, leaf and tree digests are SHA-256 truncated to [`DIGEST_LEN`] bytes.
@@ -29,17 +32,20 @@ pub mod hashing;
 pub mod wots;
 pub mod xmss;
 
-/// Digest length in bytes: n = 128 bits.
-pub const DIGEST_LEN: usize = 16;
+/// Digest length in bytes: n = 192 bits, SHA-256 truncated as SHA-256/192.
+pub const DIGEST_LEN: usize = 24;
 
 /// A digest packed into 64-bit wires, eight big-endian bytes each.
 pub const DIGEST_WIRES: usize = DIGEST_LEN / 8;
 
 /// Public parameter length in bytes. The parameter separates users.
-pub const PUBLIC_PARAM_LEN: usize = 16;
+pub const PUBLIC_PARAM_LEN: usize = 24;
 
 /// Wires holding a public parameter.
 pub const PUBLIC_PARAM_WIRES: usize = PUBLIC_PARAM_LEN / 8;
+
+/// Bytes of the message hash that the encoding reads: 128 bits.
+pub const MESSAGE_DIGEST_LEN: usize = 16;
 
 /// Signature randomness length in bytes, ground until the encoding is valid.
 pub const RANDOMNESS_LEN: usize = 24;
@@ -74,7 +80,7 @@ pub const TARGET_SUM: usize = V * (CHAIN_LENGTH - 1) - NUM_CHAIN_HASHES;
 /// Merkle tree height: a key is valid for up to `2^LOG_LIFETIME` epochs.
 pub const LOG_LIFETIME: usize = 24;
 
-/// A 128-bit digest.
+/// A 192-bit digest.
 pub type Digest = [u8; DIGEST_LEN];
 
 /// A per-signer public parameter.
@@ -86,9 +92,12 @@ pub type Randomness = [u8; RANDOMNESS_LEN];
 /// The message to sign.
 pub type Message = [u8; MESSAGE_LEN];
 
-// The encoding uses V*W = 126 of the digest's 128 bits; the 2 leftover top bits are ground to
-// zero, so the digest decomposes exactly into the digits.
-const _: () = assert!(V * W + 2 == DIGEST_LEN * 8);
+// The encoding uses V*W = 126 of the message digest's 128 bits; the 2 leftover top bits are
+// ground to zero, so the message digest decomposes exactly into the digits.
+const _: () = assert!(V * W + 2 == MESSAGE_DIGEST_LEN * 8);
+
+// A chain step is one SHA-256 block: 55 bytes of input at most.
+const _: () = assert!(PUBLIC_PARAM_LEN + 1 + 4 + DIGEST_LEN + 2 <= 55);
 
 // The target sum is what fixes the verifier's chain work.
 const _: () = assert!(TARGET_SUM == 195);

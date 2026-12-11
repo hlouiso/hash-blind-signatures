@@ -357,7 +357,7 @@ fn run() -> anyhow::Result<()> {
         "sign" => {
             let _lock = Lock::new(&dir.join("signer.lock"))?;
             let com = protocol::decode_commitment(&read(&dir.join("commitment.bin"), 264)?)?;
-            let sk = SecretKey::decode(&read(&dir.join("signer_key.bin"), 65)?)?;
+            let sk = SecretKey::decode(&read(&dir.join("signer_key.bin"), 73)?)?;
             require_fixed_height(sk.height, "signer_key.bin")?;
             ensure!(sk.next_leaf != 1u64 << sk.height, "XMSS key exhausted");
             let cached = match read_cache(&dir, b'X', &sk.seed)? {
@@ -440,8 +440,8 @@ fn run() -> anyhow::Result<()> {
         "params" => {
             let xd = protocol::statement(
                 &PublicKey {
-                    seed: [0; 16],
-                    root: [0; 16],
+                    seed: Default::default(),
+                    root: Default::default(),
                     height: LOG_LIFETIME as u8,
                 },
                 &[0; 32],

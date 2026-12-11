@@ -131,7 +131,7 @@ fn plural(n: usize) -> &'static str {
 }
 
 fn node(rng: &mut impl Rng) -> Node {
-    let mut n = [0u8; 16];
+    let mut n = Node::default();
     rng.fill_bytes(&mut n);
     n
 }
@@ -157,7 +157,12 @@ fn cache_tag(secret: &[u8], body: &[u8]) -> [u8; CACHE_TAG_BYTES] {
     *h.finalize().as_bytes()
 }
 
-fn push_entry(out: &mut Vec<u8>, secret: &[u8], header: &[u8], levels: &[Vec<[u8; 16]>]) {
+fn push_entry<const N: usize>(
+    out: &mut Vec<u8>,
+    secret: &[u8],
+    header: &[u8],
+    levels: &[Vec<[u8; N]>],
+) {
     let start = out.len();
     out.extend_from_slice(header);
     for node in levels.iter().flatten() {
@@ -169,20 +174,20 @@ fn push_entry(out: &mut Vec<u8>, secret: &[u8], header: &[u8], levels: &[Vec<[u8
 
 /// Splits one entry off `buf`: its header, its `count`-node levels of
 /// `widths`, checked against the tag under `secret`.
-fn take_entry<'a>(
+fn take_entry<'a, const N: usize>(
     buf: &mut &'a [u8],
     secret: &[u8],
     header_len: usize,
     widths: impl Fn(&[u8]) -> Option<Vec<usize>>,
-) -> Option<(&'a [u8], Vec<Vec<[u8; 16]>>)> {
+) -> Option<(&'a [u8], Vec<Vec<[u8; N]>>)> {
     let header = buf.get(..header_len)?;
     let widths = widths(header)?;
-    let body_len = header_len + 16 * widths.iter().sum::<usize>();
+    let body_len = header_len + N * widths.iter().sum::<usize>();
     let entry = buf.get(..body_len + CACHE_TAG_BYTES)?;
     if entry[body_len..] != cache_tag(secret, &entry[..body_len]) {
         return None;
     }
-    let mut nodes = entry[header_len..body_len].chunks_exact(16).map(|c| c.try_into().unwrap());
+    let mut nodes = entry[header_len..body_len].chunks_exact(N).map(|c| c.try_into().unwrap());
     let levels = widths.iter().map(|&w| nodes.by_ref().take(w).collect()).collect();
     *buf = &buf[body_len + CACHE_TAG_BYTES..];
     Some((header, levels))

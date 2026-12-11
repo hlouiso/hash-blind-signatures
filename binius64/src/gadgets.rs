@@ -42,7 +42,9 @@ pub fn bytes16_to_words(b: &[u8; N_FE]) -> [Word; N_FE_WORDS] {
 
 /// A digest or public parameter as circuit words, eight big-endian bytes each.
 pub fn node_words(b: &[u8; DIGEST_LEN]) -> [Word; DIGEST_WIRES] {
-    packed_words(b).try_into().expect("two words")
+    packed_words(b)
+        .try_into()
+        .expect("one word per eight bytes")
 }
 
 pub type GhashWires = [Wire; N_FE_WORDS];

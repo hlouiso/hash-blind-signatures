@@ -8,7 +8,7 @@ use anyhow::{Result, anyhow, ensure};
 use blind_signatures_native::{
     commitment::{CommitTags, HmCommitment, XMSS_TAGS, tag_midstate},
     slh::{commit::SLH_TAGS, native::pk_seed_midstate, params::SLH_DSA_SHA2_128_24},
-    ts_xmss::hashing::tree_midstate,
+    ts_xmss::{Digest, PublicParam, hashing::tree_midstate},
     xmss::XmssSignature,
 };
 use compile::{Field, Relation};
@@ -26,11 +26,10 @@ pub type Opening = [[u8; 16]; 6];
 
 /// The entries of Longfellow's rate-1/7 Polygero catalog (`zk_tool`'s
 /// `RATE7_PROFILES`, n = 7k) that these circuits use.
-const RATE7: [(usize, usize, usize); 7] = [
+const RATE7: [(usize, usize, usize); 6] = [
     (512, 18, 87),
     (768, 26, 94),
     (896, 31, 94),
-    (1024, 35, 94),
     (1152, 39, 95),
     (1408, 48, 95),
     (1536, 52, 95),
@@ -60,9 +59,9 @@ impl Scheme {
     pub fn circuit_id(self) -> [u8; 32] {
         match self {
             Self::Xmss => [
-                0x6c, 0xe9, 0x1b, 0x71, 0x1a, 0xea, 0xeb, 0xbe, 0xc5, 0x85, 0x8a, 0x6a, 0x66, 0xd6,
-                0x89, 0x3e, 0xa0, 0x5d, 0x01, 0x98, 0x58, 0x0e, 0xc9, 0x1f, 0x45, 0x4f, 0xe7, 0x4c,
-                0xa4, 0x65, 0xaf, 0xcc,
+                0xba, 0x9f, 0xd1, 0x00, 0x30, 0x4b, 0xa4, 0x48, 0xf9, 0x38, 0x99, 0xf0, 0x1b, 0x3e,
+                0xf4, 0x5b, 0x6e, 0x4e, 0xa1, 0xa6, 0xbf, 0x7c, 0x9a, 0x9a, 0x39, 0x17, 0x38, 0xf7,
+                0x44, 0x00, 0x95, 0xf9,
             ],
             Self::Slh => [
                 0xe4, 0xa9, 0xdd, 0xaf, 0x03, 0x85, 0x59, 0xcb, 0x8c, 0x3a, 0x28, 0xfa, 0xb8, 0xf4,
@@ -81,9 +80,9 @@ impl Scheme {
     fn archive_digest(self) -> [u8; 32] {
         match self {
             Self::Xmss => [
-                0x16, 0x4f, 0xae, 0x3b, 0x11, 0x23, 0xeb, 0x5a, 0x32, 0x1e, 0x41, 0x57, 0xce, 0x84,
-                0x9f, 0x07, 0x61, 0x3d, 0xf1, 0x47, 0x46, 0x14, 0xa7, 0x79, 0x2e, 0x5b, 0x8d, 0x36,
-                0xad, 0x74, 0x7d, 0xdc,
+                0xc5, 0x5d, 0x1a, 0xde, 0x09, 0xc4, 0xe6, 0xd1, 0x74, 0xa0, 0x50, 0x98, 0x21, 0x60,
+                0x9d, 0x9e, 0x47, 0x32, 0xac, 0xa1, 0xfd, 0x6f, 0xf8, 0x8b, 0x60, 0xfc, 0xee, 0x31,
+                0xd5, 0x8d, 0xae, 0xcd,
             ],
             Self::Slh => [
                 0xc4, 0x7a, 0xee, 0x6f, 0x51, 0x10, 0x54, 0x1b, 0x66, 0x5f, 0x23, 0x21, 0x38, 0x37,
@@ -102,8 +101,8 @@ impl Scheme {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PublicKey {
     Xmss {
-        seed: [u8; 16],
-        root: [u8; 16],
+        seed: PublicParam,
+        root: Digest,
         height: usize,
     },
     Slh {
@@ -123,13 +122,18 @@ impl PublicKey {
             Self::Xmss { seed, root, height } => {
                 ensure!((1..=24).contains(height), "XMSS height out of range");
                 (
-                    seed,
-                    root,
+                    seed.as_slice(),
+                    root.as_slice(),
                     tree_midstate(seed),
                     Some(!((1u32 << height) - 1)),
                 )
             }
-            Self::Slh { seed, root } => (seed, root, pk_seed_midstate(seed), None),
+            Self::Slh { seed, root } => (
+                seed.as_slice(),
+                root.as_slice(),
+                pk_seed_midstate(seed),
+                None,
+            ),
         };
         let seed = b.bytes(seed);
         let root = b.bytes(root);
@@ -285,27 +289,33 @@ fn circuit_layout(scheme: Scheme, count: usize) -> Result<Builder> {
         (1..=MAX_SIGNERS).contains(&count),
         "expected 1 to {MAX_SIGNERS} signers"
     );
-    let seed = [0; 16];
     let raw = vec![0; SLH_DSA_SHA2_128_24.sig_bytes()];
     let xmss = XmssSignature {
         epoch: 0,
-        public_param: seed,
-        randomness: [0; 24],
-        chain_tips: [[0; 16]; 42],
-        merkle_path: [[0; 16]; 24],
-        root: [0; 16],
+        public_param: Default::default(),
+        randomness: Default::default(),
+        chain_tips: [Digest::default(); 42],
+        merkle_path: [Digest::default(); 24],
+        root: Default::default(),
         height: 24,
     };
     let keys: Vec<_> = (0..count)
         .map(|i| {
-            let root = (i as u128).to_le_bytes();
+            let id = (i as u128).to_le_bytes();
             match scheme {
-                Scheme::Xmss => PublicKey::Xmss {
-                    seed,
-                    root,
-                    height: 24,
+                Scheme::Xmss => {
+                    let mut root = Digest::default();
+                    root[..16].copy_from_slice(&id);
+                    PublicKey::Xmss {
+                        seed: Default::default(),
+                        root,
+                        height: 24,
+                    }
+                }
+                Scheme::Slh => PublicKey::Slh {
+                    seed: [0; 16],
+                    root: id,
                 },
-                Scheme::Slh => PublicKey::Slh { seed, root },
             }
         })
         .collect();
@@ -349,13 +359,12 @@ impl MultiSetup {
         if self.count == 1 {
             return self.scheme.profile();
         }
-        // Above eight signers the counts are interpolated from the measured ones.
+        // Above sixteen signers the counts are interpolated from the measured ones.
         rate7(match (self.scheme, self.count) {
-            (Scheme::Xmss, 2) => 512,
+            (Scheme::Xmss, 2) => 768,
             (Scheme::Xmss, 3) => 896,
-            (Scheme::Xmss, 4) => 1024,
-            (Scheme::Xmss, 5..=7) => 1152,
-            (Scheme::Xmss, 8) => 1408,
+            (Scheme::Xmss, 4..=6) => 1152,
+            (Scheme::Xmss, 7..=9) => 1408,
             (Scheme::Slh, 2) => 1152,
             (Scheme::Slh, 3) => 1408,
             _ => 1536,

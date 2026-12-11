@@ -14,22 +14,24 @@ use anyhow::{Context, bail, ensure};
 use blind_signatures_native::commitment::{
     COMMITMENT_BYTES, CommitHash, GhashElement, HmCommitment, N_LINES, N_NONCE, hm_commit_digest,
 };
-use blind_signatures_native::hashes::{DIGEST_LEN, Digest, LOG_LIFETIME as H, Randomness, V};
+use blind_signatures_native::hashes::{
+    DIGEST_LEN, Digest, LOG_LIFETIME as H, PUBLIC_PARAM_LEN, PublicParam, Randomness, V,
+};
 use blind_signatures_native::shake::{ShakeXmss, XMSS_SHAKE_COMMIT};
 use blind_signatures_native::wots::{MAX_STEPS, compute_wots_chain_ends_with, wots_encode_with};
 use blind_signatures_native::xmss::{XmssKey, XmssSignature, cache_split_height, xmss_expand_with};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PublicKey {
-    pub seed: [u8; 16],
-    pub root: [u8; 16],
+    pub seed: PublicParam,
+    pub root: Digest,
     pub height: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SecretKey {
     pub seed: [u8; 32],
-    pub public_seed: [u8; 16],
+    pub public_seed: PublicParam,
     pub height: u8,
     pub next_leaf: u64,
 }
@@ -367,11 +369,12 @@ impl PublicKey {
         frame(b'P', &[&self.seed, &self.root, &[self.height]])
     }
     pub fn decode(b: &[u8]) -> anyhow::Result<PublicKey> {
-        let p = payload(b, b'P', 33)?;
+        let (seed, rest) =
+            payload(b, b'P', PUBLIC_PARAM_LEN + DIGEST_LEN + 1)?.split_at(PUBLIC_PARAM_LEN);
         let pk = PublicKey {
-            seed: p[..16].try_into()?,
-            root: p[16..32].try_into()?,
-            height: p[32],
+            seed: seed.try_into()?,
+            root: rest[..DIGEST_LEN].try_into()?,
+            height: rest[DIGEST_LEN],
         };
         check_height(pk.height)?;
         Ok(pk)
@@ -392,12 +395,14 @@ impl SecretKey {
         ))
     }
     pub fn decode(b: &[u8]) -> anyhow::Result<SecretKey> {
-        let p = payload(b, b'K', 57)?;
+        let p = payload(b, b'K', 32 + PUBLIC_PARAM_LEN + 9)?;
+        let (seed, rest) = p.split_at(32);
+        let (public_seed, rest) = rest.split_at(PUBLIC_PARAM_LEN);
         let sk = SecretKey {
-            seed: p[..32].try_into()?,
-            public_seed: p[32..48].try_into()?,
-            height: p[48],
-            next_leaf: u64::from_le_bytes(p[49..57].try_into()?),
+            seed: seed.try_into()?,
+            public_seed: public_seed.try_into()?,
+            height: rest[0],
+            next_leaf: u64::from_le_bytes(rest[1..].try_into()?),
         };
         validate_key(&sk)?;
         Ok(sk)

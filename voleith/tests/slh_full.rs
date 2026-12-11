@@ -220,8 +220,8 @@ fn protocol_checks(p: Params) {
     assert!(!sp::verify_signature(&cfg, &p, &fx.pk, doc, &[]));
     let xmss = blind_voleith::circuit::Statement {
         message: fx.stmt.message,
-        pk_seed: fx.pk.pk_seed,
-        root: fx.pk.pk_root,
+        pk_seed: [&fx.pk.pk_seed[..], &[0; 8]].concat().try_into().unwrap(),
+        root: [&fx.pk.pk_root[..], &[0; 8]].concat().try_into().unwrap(),
         height: 10,
     };
     assert!(!cfg.verify(&xmss, &proof), "the XMSS verifier accepts it");

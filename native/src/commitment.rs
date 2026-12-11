@@ -106,7 +106,7 @@ pub struct CommitTags {
     pub digest: [u8; TAG_BYTES],
 }
 
-/// The stateful scheme's tags. Byte 16 is ASCII, where every XMSS hash input
+/// The stateful scheme's tags. Byte 24 is ASCII, where every XMSS hash input
 /// (`crate::ts_xmss::hashing`) has its tweak in 0..=3, and bytes 48..64 are
 /// 0xFF; HMAC-SHA-256 blocks have 0x36 or 0x5c there, and Binius64's first
 /// Fiat–Shamir input starts with SHA-256("").
@@ -457,7 +457,7 @@ mod tests {
                 assert_ne!(t, u);
             }
             assert!(
-                t[16] > crate::ts_xmss::hashing::TWEAK_TREE,
+                t[crate::ts_xmss::PUBLIC_PARAM_LEN] > crate::ts_xmss::hashing::TWEAK_TREE,
                 "XMSS hash tweaks"
             );
             assert!(

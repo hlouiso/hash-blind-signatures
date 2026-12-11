@@ -10,7 +10,7 @@ fn fresh_xmss_proof() {
     let mut rng = StdRng::seed_from_u64(42);
     let msg = b"holder test message";
     let (com, opening) = sample_commitment(&mut rng, msg);
-    let mut signer = XmssKeyPair::generate_from_seed(&[1; 32], &[9; 16], 4);
+    let mut signer = XmssKeyPair::generate_from_seed(&[1; 32], &[9; 24], 4);
     let sig = signer.sign(&mut rng, &com_digest(&com)).unwrap();
     let pk = PublicKey::Xmss {
         seed: sig.public_param,
@@ -31,13 +31,13 @@ fn fresh_xmss_proof() {
     assert!(verifier.verify(&pk, b"another message", &proof).is_err());
     for wrong in [
         PublicKey::Xmss {
-            seed: [10; 16],
+            seed: [10; 24],
             root: signer.root,
             height: 4,
         },
         PublicKey::Xmss {
             seed: sig.public_param,
-            root: [3; 16],
+            root: [3; 24],
             height: 4,
         },
         PublicKey::Xmss {
@@ -46,8 +46,8 @@ fn fresh_xmss_proof() {
             height: 3,
         },
         PublicKey::Slh {
-            seed: sig.public_param,
-            root: signer.root,
+            seed: sig.public_param[..16].try_into().unwrap(),
+            root: signer.root[..16].try_into().unwrap(),
         },
     ] {
         assert!(verifier.verify(&wrong, msg, &proof).is_err());

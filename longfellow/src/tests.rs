@@ -3,6 +3,7 @@
 use super::*;
 use blind_signatures_native::slh::params::SlhParams;
 use blind_signatures_native::{
+    hashes::{Digest, PUBLIC_PARAM_LEN},
     slh::native::{SlhKey, SlhSignature, slh_verify},
     xmss::{XmssKeyPair, xmss_verify},
 };
@@ -14,7 +15,7 @@ fn bytes(v: &Value) -> Vec<u8> {
 fn array<const N: usize>(v: &Value) -> [u8; N] {
     bytes(v).try_into().unwrap()
 }
-fn nodes<const N: usize>(v: &Value) -> [[u8; 16]; N] {
+fn nodes<const N: usize>(v: &Value) -> [Digest; N] {
     std::array::from_fn(|i| array(&v[i]))
 }
 fn satisfied(b: &Builder) -> bool {
@@ -251,7 +252,7 @@ fn toy_slh_relations_include_multilayer_addresses_and_checksums() {
 #[test]
 fn corrupted_internal_sha_trace_cannot_verify() {
     let msg = b"trace";
-    let seed = [3; 16];
+    let seed = [3; PUBLIC_PARAM_LEN];
     let mut key = XmssKeyPair::generate_from_seed(&[1; 32], &seed, 1);
     let pk = PublicKey::Xmss {
         seed,
@@ -282,7 +283,7 @@ fn corrupted_internal_sha_trace_cannot_verify() {
 
 #[test]
 fn multisignature_binds_all_roots_one_commitment_and_one_epoch() {
-    let seed = [7; 16];
+    let seed = [7; PUBLIC_PARAM_LEN];
     let mut first = XmssKeyPair::generate_from_seed(&[1; 32], &seed, 3);
     let mut second = XmssKeyPair::generate_from_seed(&[2; 32], &seed, 3);
     let keys = [first.root, second.root].map(|root| PublicKey::Xmss {

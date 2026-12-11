@@ -5,9 +5,9 @@ pub const N_HASH: usize = 32;
 const _: () = assert!(N_HASH == MESSAGE_LEN);
 
 pub use crate::ts_xmss::{
-    CHAIN_LENGTH, DIGEST_LEN, DIGEST_WIRES, Digest, LOG_LIFETIME, MESSAGE_LEN, MESSAGE_WORDS,
-    Message, NUM_CHAIN_HASHES, PUBLIC_PARAM_LEN, PUBLIC_PARAM_WIRES, PublicParam, RANDOMNESS_LEN,
-    RANDOMNESS_WIRES, Randomness, TARGET_SUM, V, W,
+    CHAIN_LENGTH, DIGEST_LEN, DIGEST_WIRES, Digest, LOG_LIFETIME, MESSAGE_DIGEST_LEN, MESSAGE_LEN,
+    MESSAGE_WORDS, Message, NUM_CHAIN_HASHES, PUBLIC_PARAM_LEN, PUBLIC_PARAM_WIRES, PublicParam,
+    RANDOMNESS_LEN, RANDOMNESS_WIRES, Randomness, TARGET_SUM, V, W,
     hashing::{TWEAK_CHAIN, TWEAK_LEAF, TWEAK_MESSAGE, TWEAK_TREE},
     wots::{
         chain_step, encode_message_hash, find_randomness_for_wots_encoding, iterate_hash,
@@ -18,8 +18,8 @@ pub use crate::ts_xmss::{
 
 /// The hashes of one XMSS instance: the four a verifier evaluates, which a
 /// backend's circuit proves, and the signer's key derivation, which no proof
-/// sees. The parameters, the target-sum encoding of the first [`DIGEST_LEN`]
-/// bytes of [`XmssHash::message_hash`] and the tree traversal are the same
+/// sees. The parameters, the target-sum encoding of the first
+/// [`MESSAGE_DIGEST_LEN`] bytes of [`XmssHash::message_hash`] and the tree traversal are the same
 /// for every instance. [`Sha256Xmss`] is the instance of Binius64 and
 /// Longfellow; `crate::shake::ShakeXmss` is VOLE-in-the-head's.
 pub trait XmssHash: Send + Sync + 'static {
@@ -114,8 +114,9 @@ mod tests {
     fn parameters_are_the_reference_scheme() {
         assert_eq!(
             (DIGEST_LEN, PUBLIC_PARAM_LEN, RANDOMNESS_LEN, MESSAGE_LEN),
-            (16, 16, 24, 32)
+            (24, 24, 24, 32)
         );
+        assert_eq!(MESSAGE_DIGEST_LEN, 16);
         assert_eq!((V, W, CHAIN_LENGTH, TARGET_SUM), (42, 3, 8, 195));
         assert_eq!(LOG_LIFETIME, 24);
         assert_eq!(NUM_CHAIN_HASHES, V * (CHAIN_LENGTH - 1) - TARGET_SUM);

@@ -5,22 +5,30 @@
 //! carry the epoch; a tree hash carries its level and index instead, after a
 //! constant 64-byte prefix whose midstate is computed once per circuit.
 //!
-//! In circuit, a node is four big-endian 32-bit words. Witness and public
-//! nodes are packed into two 64-bit wires, eight big-endian bytes each, and
-//! unpacked here, which also keeps every word fed to SHA-256 below 2^32.
+//! In circuit, a node is six big-endian 32-bit words. Witness and public
+//! nodes are packed into three 64-bit wires, eight big-endian bytes each, and
+//! unpacked here, which also keeps every word fed to SHA-256 below 2^32. The
+//! public parameter has the same width.
 
 use binius_circuits::sha256::{State, sha256_compress, sha256_compress_2x};
 use binius_core::word::Word;
 use binius_frontend::{CircuitBuilder, Wire, WitnessFiller};
 
 use super::{
-    LOG_LIFETIME, MESSAGE_WORDS, PUBLIC_PARAM_LEN, PUBLIC_PARAM_WIRES, RANDOMNESS_WIRES, V,
+    DIGEST_LEN, DIGEST_WIRES, LOG_LIFETIME, MESSAGE_WORDS, PUBLIC_PARAM_LEN, PUBLIC_PARAM_WIRES,
+    RANDOMNESS_WIRES, V,
 };
 use crate::sha_stream::{Chunk, SHA256_IV, ShaStream, Shift, c, wire, wire_bytes};
 
 pub use blind_signatures_native::ts_xmss::hashing::*;
-/// A node as four big-endian 32-bit words, each in the low half of its wire.
-pub type NodeW = [Wire; 4];
+/// The 32-bit words of a node.
+pub const NODE_WORDS: usize = DIGEST_LEN / 4;
+
+/// A node as big-endian 32-bit words, each in the low half of its wire.
+pub type NodeW = [Wire; NODE_WORDS];
+
+/// The 32-bit words of the public parameter.
+const PARAM_WORDS: usize = PUBLIC_PARAM_LEN / 4;
 
 /// The 64-bit words that hold `bytes` eight big-endian bytes at a time.
 pub fn packed_words(bytes: &[u8]) -> Vec<Word> {
@@ -47,7 +55,7 @@ pub fn pack_be(w: &mut WitnessFiller<'_>, wires: &[Wire], bytes: &[u8]) {
 pub struct XmssHasher<'a> {
     pub s: ShaStream<'a>,
     mask32: Wire,
-    pp: NodeW,
+    pp: [Wire; PARAM_WORDS],
     epoch: Wire,
     epoch_bytes: [Wire; 4],
     tree_mid: [Wire; 8],
@@ -68,7 +76,7 @@ impl<'a> XmssHasher<'a> {
         let pp = unpack_with(b, mask32, public_param);
 
         let mut blk = [s.konst(0); 16];
-        blk[..4].copy_from_slice(&pp);
+        blk[..PARAM_WORDS].copy_from_slice(&pp);
         blk[PUBLIC_PARAM_LEN / 4] = s.konst((TWEAK_TREE as u64) << 24);
         let tree_mid = sha256_compress(b, State(s.iv()), blk).0;
 
@@ -103,8 +111,8 @@ impl<'a> XmssHasher<'a> {
         })
     }
 
-    /// Splits a packed node into its four words.
-    pub fn unpack(&self, packed: &[Wire; 2]) -> NodeW {
+    /// Splits a packed node into its words.
+    pub fn unpack(&self, packed: &[Wire; DIGEST_WIRES]) -> NodeW {
         unpack_with(self.s.b, self.mask32, packed)
     }
 
@@ -121,10 +129,10 @@ impl<'a> XmssHasher<'a> {
             .collect()
     }
 
-    /// Packs a node's four words, which must have empty high halves.
-    pub fn pack(&self, n: &NodeW) -> [Wire; 2] {
+    /// Packs a node's words, which must have empty high halves.
+    pub fn pack(&self, n: &NodeW) -> [Wire; DIGEST_WIRES] {
         let b = self.s.b;
-        [b.bxor(b.shl(n[0], 32), n[1]), b.bxor(b.shl(n[2], 32), n[3])]
+        std::array::from_fn(|k| b.bxor(b.shl(n[2 * k], 32), n[2 * k + 1]))
     }
 
     fn prefix(&self, tweak: u8) -> Vec<Chunk> {
@@ -170,7 +178,7 @@ impl<'a> XmssHasher<'a> {
     }
 
     /// Hash two independent chain entries in the two SHA-256 lanes of a word.
-    pub(super) fn chain_pair(&self, pair: [(&NodeW, Wire, Wire); 2]) -> [[Wire; 2]; 2] {
+    pub(super) fn chain_pair(&self, pair: [(&NodeW, Wire, Wire); 2]) -> [[Wire; DIGEST_WIRES]; 2] {
         let [lo, hi] = pair.map(|(x, chain, pos)| self.chain_block(x, chain, pos));
         let b = self.builder();
         let block = std::array::from_fn(|i| b.bxor(lo[i], b.shl(hi[i], 32)));
@@ -202,22 +210,29 @@ impl<'a> XmssHasher<'a> {
     }
 }
 
-fn unpack_with(b: &CircuitBuilder, mask32: Wire, packed: &[Wire; 2]) -> NodeW {
-    [
-        b.shr(packed[0], 32),
-        b.band(packed[0], mask32),
-        b.shr(packed[1], 32),
-        b.band(packed[1], mask32),
-    ]
+fn unpack_with<const W: usize, const N: usize>(
+    b: &CircuitBuilder,
+    mask32: Wire,
+    packed: &[Wire; W],
+) -> [Wire; N] {
+    const { assert!(N == 2 * W) };
+    std::array::from_fn(|k| {
+        let p = packed[k / 2];
+        if k % 2 == 0 {
+            b.shr(p, 32)
+        } else {
+            b.band(p, mask32)
+        }
+    })
 }
 
 fn head(h: &[Wire; 8]) -> NodeW {
-    [h[0], h[1], h[2], h[3]]
+    std::array::from_fn(|k| h[k])
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::ts_xmss::{DIGEST_LEN, Digest, Message, PublicParam, Randomness};
+    use crate::ts_xmss::{Digest, Message, PublicParam, Randomness};
     use rand::{Rng, RngExt, SeedableRng, rngs::StdRng};
     use sha2::block_api::compress256;
 
@@ -242,14 +257,14 @@ mod tests {
         let level = rng.random_range(0..LOG_LIFETIME);
 
         let b = CircuitBuilder::new();
-        let pp_w: [Wire; 2] = std::array::from_fn(|_| b.add_inout());
+        let pp_w: [Wire; PUBLIC_PARAM_WIRES] = std::array::from_fn(|_| b.add_inout());
         let epoch_w = b.add_inout();
-        let x_w: [Wire; 2] = std::array::from_fn(|_| b.add_witness());
-        let ends_w: [[Wire; 2]; V] =
+        let x_w: [Wire; DIGEST_WIRES] = std::array::from_fn(|_| b.add_witness());
+        let ends_w: [[Wire; DIGEST_WIRES]; V] =
             std::array::from_fn(|_| std::array::from_fn(|_| b.add_witness()));
         let rnd_w: [Wire; RANDOMNESS_WIRES] = std::array::from_fn(|_| b.add_witness());
         let msg_w: [Wire; 4] = std::array::from_fn(|_| b.add_witness());
-        let lr_w: [[Wire; 2]; 2] =
+        let lr_w: [[Wire; DIGEST_WIRES]; 2] =
             std::array::from_fn(|_| std::array::from_fn(|_| b.add_witness()));
         let chain_w = b.add_constant_64(chain as u64);
         let position_w = b.add_constant_64(position as u64);
@@ -324,7 +339,7 @@ mod tests {
     #[test]
     fn an_epoch_past_the_lifetime_has_no_witness() {
         let b = CircuitBuilder::new();
-        let pp_w: [Wire; 2] = std::array::from_fn(|_| b.add_inout());
+        let pp_w: [Wire; PUBLIC_PARAM_WIRES] = std::array::from_fn(|_| b.add_inout());
         let epoch_w = b.add_inout();
         let _h = XmssHasher::new(&b, &pp_w, epoch_w);
         let circuit = b.build();
@@ -337,11 +352,12 @@ mod tests {
     fn byte_layouts_are_longfellow_s() {
         let pp = [0x11u8; PUBLIC_PARAM_LEN];
         let p = prefix(&pp, TWEAK_CHAIN, 0x0403_0201);
-        assert_eq!(&p[16..], &[0, 1, 2, 3, 4]);
+        assert_eq!(&p[PUBLIC_PARAM_LEN..], &[0, 1, 2, 3, 4]);
         let t = tree_prefix(&pp);
-        assert_eq!((t[16], t[17..].iter().all(|&b| b == 0)), (TWEAK_TREE, true));
-        assert_eq!(PREFIX_LEN + DIGEST_LEN + 2, 39);
-        assert_eq!(PREFIX_LEN + RANDOMNESS_LEN + MESSAGE_LEN, 77);
+        let (tweak, zeros) = (t[PUBLIC_PARAM_LEN], &t[PUBLIC_PARAM_LEN + 1..]);
+        assert_eq!((tweak, zeros.iter().all(|&b| b == 0)), (TWEAK_TREE, true));
+        assert_eq!(PREFIX_LEN + DIGEST_LEN + 2, 55);
+        assert_eq!(PREFIX_LEN + RANDOMNESS_LEN + MESSAGE_LEN, 85);
     }
 
     #[test]
@@ -350,13 +366,14 @@ mod tests {
         let pp: PublicParam = random(&mut rng);
         let (l, r): (Digest, Digest) = (random(&mut rng), random(&mut rng));
         let mut st = tree_midstate(&pp);
+        let end = 5 + 2 * DIGEST_LEN;
         let mut tail = [0u8; 64];
         tail[0] = 5;
         tail[1..5].copy_from_slice(&7u32.to_le_bytes());
-        tail[5..21].copy_from_slice(&l);
-        tail[21..37].copy_from_slice(&r);
-        tail[37] = 0x80;
-        tail[56..].copy_from_slice(&((64u64 + 37) * 8).to_be_bytes());
+        tail[5..5 + DIGEST_LEN].copy_from_slice(&l);
+        tail[5 + DIGEST_LEN..end].copy_from_slice(&r);
+        tail[end] = 0x80;
+        tail[56..].copy_from_slice(&((64 + end as u64) * 8).to_be_bytes());
         compress256(&mut st, &[tail]);
         let out: Vec<u8> = st.iter().flat_map(|w| w.to_be_bytes()).collect();
         assert_eq!(&out[..DIGEST_LEN], &tree_hash(&pp, 5, 7, &l, &r));

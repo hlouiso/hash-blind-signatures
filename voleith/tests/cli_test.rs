@@ -93,7 +93,7 @@ fn stateful() -> Vec<u8> {
     // The cache holds levels 8..=24, so sign rebuilds one 256-leaf subtree.
     assert_eq!(
         dir.read("signer_cache.bin").len(),
-        10 + 16 * ((1 << 17) - 1) + 32
+        10 + blind_signatures_native::hashes::DIGEST_LEN * ((1 << 17) - 1) + 32
     );
     fails(&dir, &["keygen"]);
     assert_eq!(dir.read("signer_key.bin"), original);
@@ -131,7 +131,7 @@ fn stateful() -> Vec<u8> {
     assert_eq!(leaves, [1, 2]);
     let key = dir.read("signer_key.bin");
     assert_eq!(
-        u64::from_le_bytes(key[57..65].try_into().unwrap()),
+        u64::from_le_bytes(key[key.len() - 8..].try_into().unwrap()),
         3,
         "next_leaf"
     );

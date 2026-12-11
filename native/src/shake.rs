@@ -14,7 +14,7 @@
 //! ```
 //!
 //! Epochs are big-endian and tree indices little-endian; chain, leaf and tree
-//! digests are the first 16 output bytes. The signer derives its chain starts
+//! digests are the first [`DIGEST_LEN`] output bytes. The signer derives its chain starts
 //! and upper siblings with [`shake_keyed_xof`]. The SLH-DSA commitment
 //! instead puts a tag block of one full rate before each input, so the
 //! circuit starts from the constant state after it ([`tag_state`]).
@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn paired_chains_match_single_chains() {
-        let pp = [3u8; 16];
+        let pp = [3u8; PUBLIC_PARAM_LEN];
         let sk = ShakeXmss::chain_starts(&[5u8; 32], &pp, 77);
         let single: [Digest; V] = std::array::from_fn(|i| {
             (1..CHAIN_LENGTH).fold(sk[i], |x, p| {
@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn a_shake_key_signs_and_verifies() {
         let mut rng = rand::rng();
-        let (sk_seed, pk_seed) = ([7u8; 32], [9u8; 16]);
+        let (sk_seed, pk_seed) = ([7u8; 32], [9u8; PUBLIC_PARAM_LEN]);
         for (height, split) in [(4, 4), (6, 3)] {
             let mut key = XmssKey::<ShakeXmss>::generate_from_seed_with_subtree_h(
                 &sk_seed, &pk_seed, height, split,

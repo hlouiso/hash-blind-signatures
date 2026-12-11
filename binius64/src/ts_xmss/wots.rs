@@ -184,7 +184,7 @@ fn bytes_to_words(bytes: &[u8], words: &mut [Word]) {
 /// Each run carries its first input through to its last row. The endpoint lookup also checks
 /// that first input against this chain's signature tip.
 ///
-/// Chain tips come in and chain ends go out packed, two wires per digest.
+/// Chain tips come in and chain ends go out packed, [`DIGEST_WIRES`] wires per digest.
 pub fn circuit_recover_public_key(
     h: &XmssHasher<'_>,
     public_param: &[Wire; PUBLIC_PARAM_WIRES],
@@ -289,13 +289,10 @@ pub fn circuit_recover_public_key(
         let (earliest, latest) = window(i);
         let entries = (earliest..=latest)
             .map(|k| {
-                [
-                    label_of(k),
-                    outputs[k][0],
-                    outputs[k][1],
-                    starts[k][0],
-                    starts[k][1],
-                ]
+                iter::once(label_of(k))
+                    .chain(outputs[k])
+                    .chain(starts[k])
+                    .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
         let rows = entries.iter().map(|e| e.as_slice()).collect::<Vec<_>>();
@@ -303,7 +300,7 @@ pub fn circuit_recover_public_key(
         let earliest_wire = b.add_constant_64(earliest as u64);
         let index = b.isub_bin_bout(offset_of(i), earliest_wire, zero).0;
         let found = multi_wire_multiplex(&b, &rows, index);
-        let end = [found[1], found[2]];
+        let (end, start) = found[1..].split_at(DIGEST_WIRES);
 
         // Last count = 2^W - 1 - digit, the W-bit complement of digit.
         // The full label equality binds all three fields in a single lookup.
@@ -321,7 +318,7 @@ pub fn circuit_recover_public_key(
 
         std::array::from_fn(|w| {
             let tip = chain_tips[i][w];
-            b.assert_eq("chain_start_tip", b.select(walks, found[3 + w], tip), tip);
+            b.assert_eq("chain_start_tip", b.select(walks, start[w], tip), tip);
             b.select(walks, end[w], tip)
         })
     })

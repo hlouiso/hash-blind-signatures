@@ -1,7 +1,7 @@
 //! Serialization, witness and proof tampering, bindings, grinding, leaf
 //! reservation and the height range check.
 
-use blind_signatures_native::hashes::LOG_LIFETIME;
+use blind_signatures_native::hashes::{DIGEST_LEN, LOG_LIFETIME, PUBLIC_PARAM_LEN};
 use blind_voleith::circuit::{Circuit, ENDPOINTS_OFFSET, SCHEDULE_OFFSET, SIG_OFFSET, Statement};
 use blind_voleith::engine::Native;
 use blind_voleith::proof::{Config, Relation};
@@ -72,17 +72,17 @@ fn protocol_checks() {
     assert!(PublicKey::decode(&bad).is_err(), "trailing public key byte");
     for h in [0u8, LOG_LIFETIME as u8 + 1] {
         let mut bad = pk.encode();
-        bad[40] = h;
+        bad[8 + PUBLIC_PARAM_LEN + DIGEST_LEN] = h;
         assert!(
             PublicKey::decode(&bad).is_err(),
             "public key height out of range"
         );
     }
     let mut bad = sk.clone();
-    bad[56] = 0;
+    bad[8 + 32 + PUBLIC_PARAM_LEN] = 0;
     assert!(SecretKey::decode(&bad).is_err(), "height zero");
     let mut bad = sk.clone();
-    bad[57] = 5;
+    bad[8 + 32 + PUBLIC_PARAM_LEN + 1] = 5;
     assert!(
         SecretKey::decode(&bad).is_err(),
         "out-of-range leaf counter"
@@ -105,8 +105,11 @@ fn protocol_checks() {
         SIG_OFFSET,
         SIG_OFFSET + 4,
         SIG_OFFSET + 28,
-        SIG_OFFSET + 28 + 42 * 16,
+        SIG_OFFSET + 28 + 20,
+        SIG_OFFSET + 28 + 42 * DIGEST_LEN,
+        SIG_OFFSET + 28 + 42 * DIGEST_LEN + 20,
         ENDPOINTS_OFFSET,
+        ENDPOINTS_OFFSET + 20,
     ] {
         let mut bad = primary.clone();
         bad[off] ^= 1;

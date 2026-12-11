@@ -9,7 +9,7 @@ use blind_longfellow::{
 use blind_signatures_native::{
     bench::{self, Backend, Hash, Scheme},
     commitment::HmCommitment,
-    hashes::LOG_LIFETIME as H,
+    hashes::{Digest, LOG_LIFETIME as H, PublicParam},
     serialize::write_xmss_sig,
     slh::{
         native::{HashFamily, SlhKey},
@@ -21,7 +21,7 @@ use blind_signatures_native::{
 enum Key {
     Xmss {
         secret: [u8; 32],
-        top: Vec<Vec<[u8; 16]>>,
+        top: Vec<Vec<Digest>>,
     },
     Slh(SlhKey),
 }
@@ -34,7 +34,7 @@ enum Sig {
 struct Longfellow {
     scheme: LfScheme,
     /// The pk_seed the XMSS signers share.
-    seed: [u8; 16],
+    seed: PublicParam,
     keys: Vec<Key>,
     roster: Vec<PublicKey>,
 }

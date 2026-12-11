@@ -11,7 +11,7 @@ use blind_xmss_binius64::commitment::{
     GhashElement, N_LINES, N_NONCE, XMSS_TAGS, com_digest, hm_commit,
     message_hash as hm_message_hash,
 };
-use blind_xmss_binius64::hashes::{LOG_LIFETIME, MESSAGE_LEN, V};
+use blind_xmss_binius64::hashes::{Digest, LOG_LIFETIME, MESSAGE_LEN, PublicParam, V};
 use blind_xmss_binius64::ts_xmss::hashing::{
     chain_hash, leaf_hash, message_hash, tree_hash, tree_midstate,
 };
@@ -53,15 +53,15 @@ fn object(fields: &[(&str, String)], indent: &str) -> String {
 fn hash_vectors(rng: &mut StdRng) -> String {
     let mut out = Vec::new();
     for _ in 0..3 {
-        let pp: [u8; 16] = bytes(rng);
+        let pp: PublicParam = bytes(rng);
         let epoch = rng.next_u32() >> (32 - LOG_LIFETIME);
-        let x: [u8; 16] = bytes(rng);
+        let x: Digest = bytes(rng);
         let (chain, position) = (
             (rng.next_u32() % V as u32) as u8,
             (rng.next_u32() % 7 + 1) as u8,
         );
-        let ends: [[u8; 16]; V] = std::array::from_fn(|_| bytes(rng));
-        let (left, right): ([u8; 16], [u8; 16]) = (bytes(rng), bytes(rng));
+        let ends: [Digest; V] = std::array::from_fn(|_| bytes(rng));
+        let (left, right): (Digest, Digest) = (bytes(rng), bytes(rng));
         let level = (rng.next_u32() % LOG_LIFETIME as u32) as u8;
         let index = epoch >> (level + 1);
         let nonce: [u8; 24] = bytes(rng);
@@ -209,8 +209,8 @@ fn main() {
                 (
                     "scheme",
                     q(
-                        "target-sum XMSS over SHA-256, (n, v, w, T) = (128, 42, 8, 195), \
-                       24-level path (native/src/ts_xmss)"
+                        "target-sum XMSS over SHA-256, (n, v, w, T) = (192, 42, 8, 195), \
+                       128-bit message digest, 24-level path (native/src/ts_xmss)"
                     ),
                 ),
                 ("log_lifetime", LOG_LIFETIME.to_string()),

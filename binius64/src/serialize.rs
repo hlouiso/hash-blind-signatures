@@ -37,7 +37,7 @@ mod tests {
 
     #[test]
     fn xmss_sig_wire_size_is_minimal() {
-        assert_eq!(XMSS_SIG_BYTES, 1084);
+        assert_eq!(XMSS_SIG_BYTES, 1612);
         let (_, sig, _) = signed_fixture(7);
         assert_eq!(write_xmss_sig(&sig).len(), XMSS_SIG_BYTES);
     }
@@ -132,12 +132,12 @@ mod tests {
     }
 
     #[test]
-    fn one_signer_key_and_pubkey_are_57_and_33_bytes() {
+    fn one_signer_key_and_pubkey_are_65_and_49_bytes() {
         let (keys, pk_seed) = dummy_keys(1);
-        assert_eq!(write_signer_keys(&keys, &pk_seed, LOG_LIFETIME).len(), 57);
+        assert_eq!(write_signer_keys(&keys, &pk_seed, LOG_LIFETIME).len(), 65);
         assert_eq!(
             write_signer_pub(&[[9u8; N]], &pk_seed, LOG_LIFETIME).len(),
-            33
+            49
         );
     }
 

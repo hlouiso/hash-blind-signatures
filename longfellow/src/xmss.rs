@@ -2,7 +2,10 @@
 //! of the hidden codeword. Each nonempty chain has one contiguous run.
 use crate::layout::{Builder, ONE, Wire, ZERO, const_bytes, constants, state, widen};
 use blind_signatures_native::{
-    hashes::{NUM_CHAIN_HASHES, TARGET_SUM, TWEAK_CHAIN, TWEAK_LEAF, TWEAK_MESSAGE, V},
+    hashes::{
+        DIGEST_LEN, MESSAGE_DIGEST_LEN, NUM_CHAIN_HASHES, TARGET_SUM, TWEAK_CHAIN, TWEAK_LEAF,
+        TWEAK_MESSAGE, V,
+    },
     ts_xmss::hashing::chain_hash,
     xmss::XmssSignature,
 };
@@ -24,7 +27,7 @@ pub fn relation(
     }
     let nonce = b.bytes(&sig.randomness);
     let msg = [seed, &const_bytes(&[TWEAK_MESSAGE]), epoch, &nonce, d].concat();
-    let hash = b.sha(&state(INITIAL), 0, &msg, 16);
+    let hash = b.sha(&state(INITIAL), 0, &msg, MESSAGE_DIGEST_LEN);
     b.equal(&[hash[63], hash[127]], &[ZERO, ZERO]);
     let digits: Vec<_> = (0..V)
         .map(|i| {
@@ -51,7 +54,7 @@ pub fn relation(
     }
     // A dummy witness is used for setup. Its assignments need not satisfy the
     // relation, but the layout must always contain exactly the same 99 slots.
-    slots.resize(NUM_CHAIN_HASHES, (0, 0, [0; 16]));
+    slots.resize(NUM_CHAIN_HASHES, (0, 0, [0; DIGEST_LEN]));
     let mut chains = Vec::new();
     let mut positions = Vec::new();
     let mut inputs = Vec::new();
@@ -69,7 +72,7 @@ pub fn relation(
             &pos,
         ]
         .concat();
-        outputs.push(b.sha(&state(INITIAL), 0, &msg, 16));
+        outputs.push(b.sha(&state(INITIAL), 0, &msg, DIGEST_LEN));
         inputs.push(input);
         chains.push(chain);
         positions.push(pos);
@@ -113,14 +116,14 @@ pub fn relation(
         b.equal(&[valid], &[ONE]);
     }
     let msg = [seed, &const_bytes(&[TWEAK_LEAF]), epoch, &ends.concat()].concat();
-    let mut node = b.sha(&state(INITIAL), 0, &msg, 16);
+    let mut node = b.sha(&state(INITIAL), 0, &msg, DIGEST_LEN);
     for (level, sib) in sig.merkle_path.iter().enumerate() {
         let sibling = b.bytes(sib);
         let left = b.mux(epoch[level], &sibling, &node);
         let right = b.mux(epoch[level], &node, &sibling);
         let index = widen(&epoch[level + 1..], 32);
         let tail = [const_bytes(&[level as u8]), index, left, right].concat();
-        node = b.sha(mid, 64, &tail, 16);
+        node = b.sha(mid, 64, &tail, DIGEST_LEN);
     }
     b.equal(&node, root);
 }

@@ -46,7 +46,7 @@ pub fn prefix(pp: &PublicParam, tweak: u8, epoch: u32) -> [u8; PREFIX_LEN] {
 }
 
 /// SHA-256(pp || 02 || epoch || randomness || message), the full digest. The
-/// encoding reads its first [`DIGEST_LEN`] bytes.
+/// encoding reads its first [`super::MESSAGE_DIGEST_LEN`] bytes.
 pub fn message_hash(
     pp: &PublicParam,
     epoch: u32,
@@ -76,7 +76,7 @@ pub fn leaf_hash(pp: &PublicParam, epoch: u32, ends: &[Digest; V]) -> Digest {
     truncate(&h.finalize().into())
 }
 
-/// `pp || 03 || 0^47`, the first block of every tree hash.
+/// `pp || 03 || 0^39`, the first block of every tree hash.
 pub fn tree_prefix(pp: &PublicParam) -> [u8; TREE_PREFIX_LEN] {
     let mut out = [0u8; TREE_PREFIX_LEN];
     out[..PUBLIC_PARAM_LEN].copy_from_slice(pp);

@@ -106,7 +106,8 @@ fn stateful_is_the_default_and_advances_the_key() {
     let key = dir.read("signer_key.bin");
     assert_eq!(&key[key.len() - 8..], &1u64.to_le_bytes(), "next_leaf after one signature");
     // The cache holds levels 8..=24, so sign rebuilds one 256-leaf subtree.
-    assert_eq!(dir.read("signer_cache.bin").len(), 8 + 2 + 16 * ((1 << 17) - 1) + 32);
+    let nodes = blind_xmss_binius64::DIGEST_LEN * ((1 << 17) - 1);
+    assert_eq!(dir.read("signer_cache.bin").len(), 8 + 2 + nodes + 32);
     cache_is_rebuilt(&dir, false);
 
     // A state committed under the stateful key does not mix with a stateless key.
