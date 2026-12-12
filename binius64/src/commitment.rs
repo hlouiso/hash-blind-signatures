@@ -4,6 +4,17 @@ pub use blind_signatures_native::commitment::*;
 mod tests {
     use super::*;
     use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn xmss_tags_differ_from_binius64_tags() {
+        use binius_hash::{LEAF_TAG, TRANSCRIPT_TAG};
+        use blind_signatures_native::ts_xmss::hashing::TAG_TW;
+
+        for t in [XMSS_TAGS.message, XMSS_TAGS.nonce, XMSS_TAGS.digest, TAG_TW] {
+            assert!(t != LEAF_TAG && t != TRANSCRIPT_TAG);
+        }
+    }
+
     #[test]
     fn user_commit_opening_verified_with_verify_hm_opening() {
         use crate::User;

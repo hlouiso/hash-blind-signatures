@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use binius_core::word::Word;
-use binius_verifier::config::StdChallenger;
+use binius_verifier::config::TaggedChallenger;
 use binius_verifier::transcript::VerifierTranscript;
 
 use crate::gadgets::{build_blind_commit_public_words, epoch_mask, node_words};
@@ -43,7 +43,7 @@ impl Verifier {
     pub fn verify(&self, sig: &BlindSignature, msg: &[u8]) -> Result<(), BlindSigError> {
         let public = self.build_public_inputs(msg);
 
-        let challenger = StdChallenger::default();
+        let challenger = TaggedChallenger::default();
         let mut verifier_transcript = VerifierTranscript::new(challenger, sig.proof.clone());
 
         let mut label = [0u8; super::PROOF_LABEL.len()];

@@ -10,11 +10,8 @@
 //! - SLH-DSA's F, H, T_l and PRF start with PK.seed || 0^48: bytes 16..64 zero;
 //! - SLH-DSA's inner H_msg hash, with an empty context, has 0x00 0x00 at bytes 48..50;
 //! - HMAC-SHA-256 in PRF_msg starts with K xor ipad/opad: bytes 16..64 all 0x36 or 0x5c;
-//! - Binius64's Fiat–Shamir inputs start with a 32-byte SHA-256 chaining
-//!   value, SHA-256("") for the first; its Merkle nodes use their own IV.
-//!
-//! Binius64's Merkle leaf hashes are plain SHA-256 over field elements and are
-//! not separated by construction.
+//! - Binius64's transcript and Merkle leaf inputs start with tag blocks of
+//!   their own; its Merkle nodes use their own IV.
 //!
 //! A tag block is a constant first block, so the circuit starts from its
 //! constant midstate and pays nothing for it.

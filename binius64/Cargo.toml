@@ -17,28 +17,31 @@ bench = false
 
 [dependencies]
 blind-signatures-native = { path = "../native" }
-# binius-zk/binius64 at 487127b4 plus binius-zk/binius64#2542, which pads each
-# zero-knowledge round with one coordinate more than the query count, so that
-# the unopened Merkle leaves stay hidden.
-binius-alloc    = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-circuits  = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-core      = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-field     = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-frontend  = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-hash      = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-hash-prover = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-iop       = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-iop-prover = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-ip        = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-ip-prover = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-math      = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-prover    = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-spartan-frontend = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-spartan-prover = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-spartan-verifier = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-transcript = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-utils     = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
-binius-verifier  = { git = "https://github.com/diegode/binius64.git", rev = "6fee9c7638d250ba4573f245d7470e206e91fab8" }
+# Branch zk-pad-wide-wiring of diegode/binius64: binius-zk/binius64 at
+# 487127b4 plus binius-zk/binius64#2542, which pads each zero-knowledge round
+# with one coordinate more than the query count, so that the unopened Merkle
+# leaves stay hidden; partitioned wiring matrices for large multisignatures;
+# and TaggedSha256HashSuite and TaggedChallenger, whose Merkle leaf and
+# transcript hash inputs start with tag blocks of their own.
+binius-alloc    = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-circuits  = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-core      = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-field     = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-frontend  = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-hash      = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-hash-prover = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-iop       = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-iop-prover = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-ip        = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-ip-prover = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-math      = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-prover    = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-spartan-frontend = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-spartan-prover = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-spartan-verifier = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-transcript = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-utils     = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
+binius-verifier  = { git = "https://github.com/diegode/binius64.git", rev = "5124f792076cf98693f83b65d6d3d7ff5277832e" }
 
 anyhow  = "1"
 blake3  = "1"

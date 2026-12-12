@@ -111,7 +111,7 @@ impl MultiUser {
             .map_err(|e| BlindMultiSigError::Prover(e.into()))?;
         let value_vec = filler.into_value_vec();
 
-        let challenger = binius_verifier::config::StdChallenger::default();
+        let challenger = binius_verifier::config::TaggedChallenger::default();
         let mut prover_transcript = ProverTranscript::new(challenger);
         prover_transcript
             .message()

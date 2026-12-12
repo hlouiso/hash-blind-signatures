@@ -22,7 +22,7 @@ use binius_core::constraint_system::ConstraintSystem;
 use binius_core::word::Word;
 use binius_frontend::{Circuit, CircuitBuilder};
 use binius_transcript::ProverTranscript;
-use binius_verifier::config::StdChallenger;
+use binius_verifier::config::TaggedChallenger;
 use binius_verifier::transcript::VerifierTranscript;
 use rand::rngs::StdRng;
 use rand::{CryptoRng, Rng, SeedableRng};
@@ -233,7 +233,7 @@ impl SlhUser {
         s.circuit.populate_wire_witness(&mut filler)?;
         let value_vec = filler.into_value_vec();
 
-        let mut transcript = ProverTranscript::new(StdChallenger::default());
+        let mut transcript = ProverTranscript::new(TaggedChallenger::default());
         transcript.message().write_bytes(&proof_label(&s.params, n));
         let mut fs_nonce = [0u8; FS_NONCE_BYTES];
         self.rng.fill_bytes(&mut fs_nonce);
@@ -276,7 +276,7 @@ impl SlhVerifier {
 
     pub fn verify(&self, proof: &[u8], msg: &[u8]) -> anyhow::Result<()> {
         let public = slh_public_inputs_multi(msg, &self.pks);
-        let mut transcript = VerifierTranscript::new(StdChallenger::default(), proof.to_vec());
+        let mut transcript = VerifierTranscript::new(TaggedChallenger::default(), proof.to_vec());
         let label = proof_label(&self.params, self.pks.len());
         let mut got = vec![0u8; label.len()];
         transcript

@@ -4,7 +4,7 @@
 
 use binius_core::constraint_system::{ConstraintSystem, InoutSegment};
 use binius_frontend::{CircuitBuilder, Wire};
-use binius_hash::StdHashSuite;
+use binius_hash::TaggedSha256HashSuite;
 use binius_prover::{OptimalPackedB128, zk_config::ZKProver};
 use binius_verifier::{
     protocols::shift::LOG_SHIFT_COUNT,
@@ -22,9 +22,9 @@ pub const N_INOUT: usize = BLIND_COMMIT_INOUTS + DIGEST_WIRES + 1;
 /// Index of the epoch-mask word among the public inputs.
 pub const EPOCH_MASK_INOUT: usize = BLIND_COMMIT_INOUTS + DIGEST_WIRES;
 
-pub type BlindZkVerifier = ZKVerifier<StdHashSuite>;
+pub type BlindZkVerifier = ZKVerifier<TaggedSha256HashSuite>;
 
-pub type BlindZkProver = ZKProver<OptimalPackedB128, StdHashSuite>;
+pub type BlindZkProver = ZKProver<OptimalPackedB128, TaggedSha256HashSuite>;
 
 /// The pinned upstream verifier indexes its sparse wiring matrix with a u64.
 #[derive(Debug)]

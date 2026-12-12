@@ -7,15 +7,14 @@ mod tests {
 
     use binius_core::word::Word;
     use binius_frontend::{CircuitBuilder, Wire};
+    use binius_hash::{LEAF_TAG, TRANSCRIPT_TAG};
     use rand::SeedableRng;
     use rand::rngs::StdRng;
-    use sha2::{Digest, Sha256};
 
     use super::*;
 
     #[test]
     fn tags_are_distinct_and_outside_the_other_sha256_domains() {
-        let empty: [u8; 32] = Sha256::digest([]).into();
         let tags = [TAG_MESSAGE, TAG_NONCE, TAG_DIGEST];
         for (i, t) in tags.iter().enumerate() {
             for u in &tags[i + 1..] {
@@ -25,7 +24,7 @@ mod tests {
             assert!(t[16..].iter().any(|&x| x != 0x36), "HMAC inner pad");
             assert!(t[16..].iter().any(|&x| x != 0x5c), "HMAC outer pad");
             assert!(t[48] != 0 || t[49] != 0, "SLH-DSA H_msg, empty context");
-            assert_ne!(&t[..32], &empty, "first Fiat–Shamir input");
+            assert!(*t != LEAF_TAG && *t != TRANSCRIPT_TAG, "Binius64 tags");
         }
     }
 

@@ -84,7 +84,7 @@ impl User {
             .map_err(|e| BlindSigError::Prover(e.into()))?;
         let value_vec = filler.into_value_vec();
 
-        let challenger = binius_verifier::config::StdChallenger::default();
+        let challenger = binius_verifier::config::TaggedChallenger::default();
         let mut prover_transcript = ProverTranscript::new(challenger);
         prover_transcript.message().write_bytes(super::PROOF_LABEL);
         let mut fs_nonce = [0u8; FS_NONCE_BYTES];
