@@ -1,5 +1,5 @@
-//! WOTS-TS. Chain starts derive from the signer seed. The hash parameter P
-//! separates the tweakable hash domains.
+//! WOTS-TS. Chain starts derive from the signer seed. P, which every call of
+//! the tweakable hash H_tw takes, separates key pairs.
 
 use rand::{CryptoRng, Rng};
 

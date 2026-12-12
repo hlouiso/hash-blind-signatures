@@ -60,7 +60,7 @@ struct XmssKey {
 }
 
 struct Xmss {
-    /// The hash parameter P the signers share.
+    /// The value P that the signers' public keys share.
     pk_seed: [u8; PK_SEED_BYTES],
     split: usize,
     keys: Vec<XmssKey>,

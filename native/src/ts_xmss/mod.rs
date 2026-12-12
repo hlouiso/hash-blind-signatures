@@ -5,28 +5,35 @@
 //! This is upstream's `binius_circuits::hash_based_sig` (Binius64 487127b4,
 //! after leanVM-b's `xmss`) with three changes:
 //!
-//! - The tweakable hash is SHA-256 in the byte formats below, instead of
+//! - The tweakable hash H_tw is SHA-256 in the byte formats below, instead of
 //!   keyed BLAKE3, so that Binius64 and Longfellow verify the same XMSS
 //!   instance.
 //! - The authentication path has [`LOG_LIFETIME`] = 24 levels instead of 32,
 //!   to match the SP 800-230 sets of SLH-DSA.
-//! - Hash values and the hash parameter P have 24 bytes instead of 16. The
+//! - Hash values and P have 24 bytes instead of 16. The
 //!   encoding still reads [`MESSAGE_DIGEST_LEN`] = 16 bytes of the message
 //!   hash.
 //!
 //! The parameters, the target-sum encoding and the pooled chain walk are
-//! upstream's. Integer fields are little-endian:
+//! upstream's. Every input starts with the constant tag block T =
+//! [`hashing::TAG_TW`], whose midstate is fixed, so the block counts below
+//! exclude it. Integer fields are little-endian:
 //!
 //! ```text
-//! message = P || 02 || epoch || nonce || message                   (full digest)
-//! chain   = P || 00 || epoch || node || chain || position          (one block)
-//! leaf    = P || 01 || epoch || chain endpoints                    (17 blocks)
-//! tree    = (P || 03 || 0^39) || level || index || left || right  (constant first block)
+//! message = T || P || 02 || epoch || nonce || message                   (full digest)
+//! chain   = T || P || 00 || epoch || node || chain || position          (one block)
+//! leaf    = T || P || 01 || epoch || chain endpoints                    (17 blocks)
+//! tree    = T || (P || 03 || 0^39) || level || index || left || right  (per-key first block)
 //! ```
 //!
 //! Chain, leaf and tree digests are SHA-256 truncated to [`DIGEST_LEN`] bytes.
 //! A chain step's position is the one it lands on, `1..CHAIN_LENGTH`; a tree
 //! node's level byte is its children's level and its index is its own.
+//!
+//! In the paper's notation H_tw(P, tweak, x), the byte after P is the tweak's
+//! tag and the epoch is the leaf index ℓ. Step j of chain i computes
+//! H_tw(P, 0 || ℓ || i || j, node), with the node placed between ℓ and i in
+//! the bytes, and the message hash is H_tw(P, 2 || ℓ, nonce || message).
 
 pub mod hashing;
 pub mod wots;
@@ -38,7 +45,8 @@ pub const DIGEST_LEN: usize = 24;
 /// A digest packed into 64-bit wires, eight big-endian bytes each.
 pub const DIGEST_WIRES: usize = DIGEST_LEN / 8;
 
-/// Length in bytes of the hash parameter P, which separates key pairs.
+/// Length in bytes of P, the random value in the public key that every H_tw
+/// call takes; it separates key pairs.
 pub const PUBLIC_PARAM_LEN: usize = 24;
 
 /// Wires holding P.
@@ -83,7 +91,7 @@ pub const LOG_LIFETIME: usize = 24;
 /// A 192-bit digest.
 pub type Digest = [u8; DIGEST_LEN];
 
-/// A signer's hash parameter P.
+/// The value P of a signer's public key.
 pub type PublicParam = [u8; PUBLIC_PARAM_LEN];
 
 /// A signature nonce.

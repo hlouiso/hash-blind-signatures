@@ -1,14 +1,17 @@
 //! The XMSS hash layer: SHA-256 with the project’s domain-separated byte encodings.
 //!
-//! Every hash input starts with the hash parameter P and a one-byte tweak,
-//! which separates the four call sites. Chain, leaf and message hashes then
-//! carry the epoch; a tree hash carries its level and index instead, after a
-//! constant 64-byte prefix whose midstate is computed once per circuit.
+//! These are the tweakable hash H_tw. Every input starts with the tag block
+//! [`TAG_TW`], then P and the one-byte tag of the tweak, which separates the
+//! four kinds of hash call.
+//! Chain, leaf and message hashes then carry the epoch; a tree hash carries
+//! its level and index instead, after a 64-byte prefix that is constant per
+//! key and whose midstate is computed once per circuit. Every hash starts from
+//! the constant [`tw_midstate`], so the tag block costs no compression.
 //!
 //! In circuit, a node is six big-endian 32-bit words. Witness and public
 //! nodes are packed into three 64-bit wires, eight big-endian bytes each, and
-//! unpacked here, which also keeps every word fed to SHA-256 below 2^32. The
-//! hash parameter P has the same width.
+//! unpacked here, which also keeps every word fed to SHA-256 below 2^32. P
+//! has the same width.
 
 use binius_circuits::sha256::{State, sha256_compress, sha256_compress_2x};
 use binius_core::word::Word;
@@ -18,7 +21,8 @@ use super::{
     DIGEST_LEN, DIGEST_WIRES, LOG_LIFETIME, MESSAGE_WORDS, PUBLIC_PARAM_LEN, PUBLIC_PARAM_WIRES,
     RANDOMNESS_WIRES, V,
 };
-use crate::sha_stream::{Chunk, SHA256_IV, ShaStream, Shift, c, wire, wire_bytes};
+use crate::commitment::TAG_BYTES;
+use crate::sha_stream::{Chunk, ShaStream, Shift, c, wire, wire_bytes};
 
 pub use blind_signatures_native::ts_xmss::hashing::*;
 /// The 32-bit words of a node.
@@ -27,7 +31,7 @@ pub const NODE_WORDS: usize = DIGEST_LEN / 4;
 /// A node as big-endian 32-bit words, each in the low half of its wire.
 pub type NodeW = [Wire; NODE_WORDS];
 
-/// The 32-bit words of the hash parameter P.
+/// The 32-bit words of P.
 const PARAM_WORDS: usize = PUBLIC_PARAM_LEN / 4;
 
 /// The 64-bit words that hold `bytes` eight big-endian bytes at a time.
@@ -48,9 +52,9 @@ pub fn pack_be(w: &mut WitnessFiller<'_>, wires: &[Wire], bytes: &[u8]) {
     }
 }
 
-/// The in-circuit hashes of one hash parameter P and one epoch.
+/// The in-circuit hashes under one P and one epoch.
 ///
-/// The parameter's words, the epoch's bytes and the tree midstate are built
+/// The words of P, the epoch's bytes and the tree midstate are built
 /// once and shared by every hash, and by every signer of a multisignature.
 pub struct XmssHasher<'a> {
     pub s: ShaStream<'a>,
@@ -58,6 +62,7 @@ pub struct XmssHasher<'a> {
     pp: [Wire; PARAM_WORDS],
     epoch: Wire,
     epoch_bytes: [Wire; 4],
+    tw_mid: [Wire; 8],
     tree_mid: [Wire; 8],
 }
 
@@ -75,10 +80,11 @@ impl<'a> XmssHasher<'a> {
         let mask32 = s.konst(0xFFFF_FFFF);
         let pp = unpack_with(b, mask32, public_param);
 
+        let tw_mid = tw_midstate().map(|v| s.konst(u64::from(v)));
         let mut blk = [s.konst(0); 16];
         blk[..PARAM_WORDS].copy_from_slice(&pp);
         blk[PUBLIC_PARAM_LEN / 4] = s.konst((TWEAK_TREE as u64) << 24);
-        let tree_mid = sha256_compress(b, State(s.iv()), blk).0;
+        let tree_mid = sha256_compress(b, State(tw_mid), blk).0;
 
         let mut hasher = Self {
             s,
@@ -86,6 +92,7 @@ impl<'a> XmssHasher<'a> {
             pp,
             epoch,
             epoch_bytes: [epoch; 4],
+            tw_mid,
             tree_mid,
         };
         hasher.epoch_bytes = hasher.shifted_bytes(0);
@@ -154,14 +161,14 @@ impl<'a> XmssHasher<'a> {
     ) -> [Wire; 8] {
         let mut chunks = self.prefix(TWEAK_MESSAGE);
         chunks.extend(randomness.iter().chain(message).map(|&w| wire(w)));
-        self.digest(self.s.iv(), &chunks, 0)
+        self.digest(self.tw_mid, &chunks, TAG_BYTES)
     }
 
     /// [`chain_hash`]. The chain and position must be wires below 2^8, which
     /// the chain walk's constraints ensure.
     pub fn chain(&self, x: &NodeW, chain: Wire, position: Wire) -> NodeW {
         let block = self.chain_block(x, chain, position);
-        head(&sha256_compress(self.s.b, State(self.s.iv()), block).0)
+        head(&sha256_compress(self.s.b, State(self.tw_mid), block).0)
     }
 
     fn chain_block(&self, x: &NodeW, chain: Wire, position: Wire) -> [Wire; 16] {
@@ -171,7 +178,7 @@ impl<'a> XmssHasher<'a> {
         chunks.push(wire_bytes(position, 1));
         let [block] = self
             .s
-            .assemble(&chunks, 0)
+            .assemble(&chunks, TAG_BYTES)
             .try_into()
             .expect("one XMSS chain block");
         block
@@ -182,8 +189,8 @@ impl<'a> XmssHasher<'a> {
         let [lo, hi] = pair.map(|(x, chain, pos)| self.chain_block(x, chain, pos));
         let b = self.builder();
         let block = std::array::from_fn(|i| b.bxor(lo[i], b.shl(hi[i], 32)));
-        let iv = SHA256_IV.map(|v| self.s.konst(u64::from(v) * 0x1_0000_0001));
-        let out = sha256_compress_2x(b, State(iv), block).0;
+        let mid = tw_midstate().map(|v| self.s.konst(u64::from(v) * 0x1_0000_0001));
+        let out = sha256_compress_2x(b, State(mid), block).0;
         let low = std::array::from_fn(|i| b.band(out[i], self.mask32));
         let high = std::array::from_fn(|i| b.shr(out[i], 32));
         [self.pack(&low), self.pack(&high)]
@@ -193,7 +200,7 @@ impl<'a> XmssHasher<'a> {
     pub fn leaf(&self, ends: &[NodeW; V]) -> NodeW {
         let mut chunks = self.prefix(TWEAK_LEAF);
         chunks.extend(ends.iter().flatten().map(|&w| wire(w)));
-        head(&self.digest(self.s.iv(), &chunks, 0))
+        head(&self.digest(self.tw_mid, &chunks, TAG_BYTES))
     }
 
     /// [`tree_hash`] at `level` of the path from the epoch's leaf: the parent
@@ -206,7 +213,7 @@ impl<'a> XmssHasher<'a> {
                 .map(|&w| wire_bytes(w, 1)),
         );
         chunks.extend(left.iter().chain(right).map(|&w| wire(w)));
-        head(&self.digest(self.tree_mid, &chunks, TREE_PREFIX_LEN))
+        head(&self.digest(self.tree_mid, &chunks, TREE_MIDSTATE_BYTES))
     }
 }
 
@@ -373,7 +380,7 @@ mod tests {
         tail[5..5 + DIGEST_LEN].copy_from_slice(&l);
         tail[5 + DIGEST_LEN..end].copy_from_slice(&r);
         tail[end] = 0x80;
-        tail[56..].copy_from_slice(&((64 + end as u64) * 8).to_be_bytes());
+        tail[56..].copy_from_slice(&((TREE_MIDSTATE_BYTES + end) as u64 * 8).to_be_bytes());
         compress256(&mut st, &[tail]);
         let out: Vec<u8> = st.iter().flat_map(|w| w.to_be_bytes()).collect();
         assert_eq!(&out[..DIGEST_LEN], &tree_hash(&pp, 5, 7, &l, &r));

@@ -1,6 +1,6 @@
 //! The circuit proves y = H_com(r), m̂_k = Σ_i a_{k,i}r_i + b_k, and an XMSS
 //! signature on d = H_sig(a || b || y), with the tagged SHA-256 hashes of
-//! `crate::commitment`. The public inputs are m̂, the hash parameter P, the
+//! `crate::commitment`. The public inputs are m̂, P, the
 //! XMSS root and the epoch mask of the real height; the commitment opening
 //! and epoch are secret. GHASH limbs are packed little-endian; P and the root
 //! are packed eight big-endian bytes per word, the layout of `crate::ts_xmss`.
@@ -40,7 +40,7 @@ pub fn bytes16_to_words(b: &[u8; N_FE]) -> [Word; N_FE_WORDS] {
     ]
 }
 
-/// A digest or hash parameter as circuit words, eight big-endian bytes each.
+/// A digest or P as circuit words, eight big-endian bytes each.
 pub fn node_words(b: &[u8; DIGEST_LEN]) -> [Word; DIGEST_WIRES] {
     packed_words(b)
         .try_into()
@@ -198,8 +198,7 @@ impl ShaCommitGadget {
 
 pub const BLIND_COMMIT_INOUTS: usize = N_DIGEST_WORDS + DOMAIN_PARAM_WIRES;
 
-/// The stateful scheme's commitment, under [`XMSS_TAGS`], and the signer's
-/// hash parameter P.
+/// The stateful scheme's commitment, under [`XMSS_TAGS`], and the signer's P.
 pub struct BlindCommitGadget {
     pub sha: ShaCommitGadget,
     pub domain_param: [Wire; DOMAIN_PARAM_WIRES],

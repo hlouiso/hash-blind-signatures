@@ -167,7 +167,7 @@ fn protocol_checks() {
     wpk.seed[0] ^= 1;
     assert!(
         !protocol::verify_signature(&cfg, &wpk, &message, &proof),
-        "hash parameter binding"
+        "P binding"
     );
     let mut wpk = pk;
     wpk.height = 1;

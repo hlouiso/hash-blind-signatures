@@ -13,7 +13,7 @@ use crate::wots::PK_SEED_BYTES;
 
 use super::{BlindMultiSigError, BlindMultiSignature};
 
-/// Verifies under n roots that share one hash parameter P and one real height.
+/// Verifies under n roots that share one P and one real height.
 pub struct MultiVerifier {
     zk_verifier: Arc<BlindZkVerifier>,
     roots: Vec<Digest>,

@@ -50,7 +50,7 @@ impl XmssSignatureWires {
     }
 }
 
-/// In-circuit form of [`xmss_verify`] at the hasher's hash parameter P and epoch.
+/// In-circuit form of [`xmss_verify`] at the hasher's P and epoch.
 ///
 /// Three checks are stacked:
 /// 1. the nonce gives a valid encoding, and the chains walk from their tips to the
@@ -60,7 +60,7 @@ impl XmssSignatureWires {
 ///
 /// # Arguments
 ///
-/// - `h`: the hasher of the signer's hash parameter P and the epoch, which also bounds the epoch.
+/// - `h`: the hasher of the signer's P and the epoch, which also bounds the epoch.
 /// - `public_param`: the packed P that `h` was built on.
 /// - `merkle_root`: the signer's committed root, packed.
 /// - `message`: the 32-byte message as big-endian words with empty high halves.

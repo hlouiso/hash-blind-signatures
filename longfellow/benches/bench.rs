@@ -33,7 +33,7 @@ enum Sig {
 
 struct Longfellow {
     scheme: LfScheme,
-    /// The hash parameter P the XMSS signers share.
+    /// The value P that the XMSS signers' public keys share.
     seed: PublicParam,
     keys: Vec<Key>,
     roster: Vec<PublicKey>,

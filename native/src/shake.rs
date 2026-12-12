@@ -2,8 +2,9 @@
 //! XMSS hashes ([`ShakeXmss`]) and the hashes of its two HM commitments
 //! ([`XMSS_SHAKE_COMMIT`] for XMSS, [`SLH_SHAKE_TAGS`] for SLH-DSA-SHAKE).
 //!
-//! The XMSS hashes and the XMSS commitment use the tweakable hash
-//! `SHAKE256(APP_PREFIX || len(domain) || domain || data)` ([`shake_th`]):
+//! The XMSS hashes, which form the tweakable hash H_tw, and the XMSS
+//! commitment's hashes are `SHAKE256(APP_PREFIX || len(domain) || domain ||
+//! data)` ([`shake_th`]). The byte after P is the tag of H_tw's tweak:
 //!
 //! ```text
 //! message = domain P || 02 || epoch,          data nonce || message  (32 bytes)
@@ -86,7 +87,7 @@ fn chain_input(
     (dom, data)
 }
 
-/// The domain `pp || tweak || epoch` of message and leaf hashes.
+/// The domain `pp || tag || epoch` of message and leaf hashes.
 fn epoch_domain(pp: &PublicParam, tweak: u8, epoch: u32) -> [u8; PUBLIC_PARAM_LEN + 5] {
     let mut dom = [0u8; PUBLIC_PARAM_LEN + 5];
     dom[..PUBLIC_PARAM_LEN].copy_from_slice(pp);

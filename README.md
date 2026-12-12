@@ -52,11 +52,11 @@ blindsig verify <msg_file>   # verifier: [PASS]
 to reach the verifier over an authenticated channel.
 
 In Binius64 and Longfellow, `blindsig keygen --signers n` enables a blind
-multisignature. For XMSS, the signers share one hash parameter P and one
-commitment, `sign` returns `n` XMSS signatures at a shared epoch, and `prove`
-proves all of them in a single proof. With `--stateless`, the `n` signers hold
-independent SLH-DSA keys. Longfellow verifies an ordered tuple of 1–32 distinct
-public keys.
+multisignature. For XMSS, the signers share one commitment and the random
+value P of their public keys, `sign` returns `n` XMSS signatures at a shared
+epoch, and `prove` proves all of them in a single proof. With `--stateless`,
+the `n` signers hold independent SLH-DSA keys. Longfellow verifies an ordered
+tuple of 1–32 distinct public keys.
 
 All three build the same way. From the implementation's directory,
 

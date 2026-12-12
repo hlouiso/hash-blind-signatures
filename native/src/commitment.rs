@@ -106,10 +106,10 @@ pub struct CommitTags {
     pub digest: [u8; TAG_BYTES],
 }
 
-/// The stateful scheme's tags. Byte 24 is ASCII, where every XMSS hash input
-/// (`crate::ts_xmss::hashing`) has its tweak in 0..=3, and bytes 48..64 are
-/// 0xFF; HMAC-SHA-256 blocks have 0x36 or 0x5c there, and Binius64's first
-/// Fiat–Shamir input starts with SHA-256("").
+/// The stateful scheme's tags. Every input of H_tw, the XMSS tweakable hash,
+/// starts with a fourth tag block, [`crate::ts_xmss::hashing::TAG_TW`]. Bytes
+/// 48..64 of a tag block are 0xFF; HMAC-SHA-256 blocks have 0x36 or 0x5c
+/// there, and Binius64's first Fiat–Shamir input starts with SHA-256("").
 pub const XMSS_TAGS: CommitTags = CommitTags {
     message: tag_block(b"blind-xmss/sha256/v1/message-hash"),
     nonce: tag_block(b"blind-xmss/sha256/v1/commitment-y"),
@@ -451,19 +451,17 @@ mod tests {
     #[test]
     fn xmss_tags_are_distinct_and_outside_the_other_sha256_domains() {
         let empty: [u8; 32] = Sha256::digest([]).into();
-        let tags = [XMSS_TAGS.message, XMSS_TAGS.nonce, XMSS_TAGS.digest];
+        let tags = [
+            XMSS_TAGS.message,
+            XMSS_TAGS.nonce,
+            XMSS_TAGS.digest,
+            crate::ts_xmss::hashing::TAG_TW,
+        ];
         for (i, t) in tags.iter().enumerate() {
             for u in &tags[i + 1..] {
                 assert_ne!(t, u);
             }
-            assert!(
-                t[crate::ts_xmss::PUBLIC_PARAM_LEN] > crate::ts_xmss::hashing::TWEAK_TREE,
-                "XMSS hash tweaks"
-            );
-            assert!(
-                t[48..].iter().all(|&x| x == 0xFF),
-                "XMSS tree prefix, HMAC pads"
-            );
+            assert!(t[48..].iter().all(|&x| x == 0xFF), "HMAC pads");
             assert_ne!(&t[..32], &empty, "first Fiat–Shamir input");
         }
     }

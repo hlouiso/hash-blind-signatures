@@ -2,14 +2,14 @@
 //! irrespective of the hidden digits. Each nonempty chain has one contiguous run.
 use crate::layout::{Builder, ONE, Wire, ZERO, const_bytes, constants, state, widen};
 use blind_signatures_native::{
+    commitment::TAG_BYTES,
     hashes::{
         DIGEST_LEN, MESSAGE_DIGEST_LEN, NUM_CHAIN_HASHES, TARGET_SUM, TWEAK_CHAIN, TWEAK_LEAF,
         TWEAK_MESSAGE, V,
     },
-    ts_xmss::hashing::chain_hash,
+    ts_xmss::hashing::{TREE_MIDSTATE_BYTES, chain_hash, tw_midstate},
     xmss::XmssSignature,
 };
-use longfellow_zk::circuits::sha256::constants::INITIAL;
 
 pub fn relation(
     b: &mut Builder,
@@ -26,8 +26,9 @@ pub fn relation(
         b.equal(&[invalid], &[ZERO]);
     }
     let nonce = b.bytes(&sig.randomness);
+    let tw = state(tw_midstate());
     let msg = [seed, &const_bytes(&[TWEAK_MESSAGE]), epoch, &nonce, d].concat();
-    let hash = b.sha(&state(INITIAL), 0, &msg, MESSAGE_DIGEST_LEN);
+    let hash = b.sha(&tw, TAG_BYTES, &msg, MESSAGE_DIGEST_LEN);
     b.equal(&[hash[63], hash[127]], &[ZERO, ZERO]);
     let digits: Vec<_> = (0..V)
         .map(|i| {
@@ -72,7 +73,7 @@ pub fn relation(
             &pos,
         ]
         .concat();
-        outputs.push(b.sha(&state(INITIAL), 0, &msg, DIGEST_LEN));
+        outputs.push(b.sha(&tw, TAG_BYTES, &msg, DIGEST_LEN));
         inputs.push(input);
         chains.push(chain);
         positions.push(pos);
@@ -116,14 +117,14 @@ pub fn relation(
         b.equal(&[valid], &[ONE]);
     }
     let msg = [seed, &const_bytes(&[TWEAK_LEAF]), epoch, &ends.concat()].concat();
-    let mut node = b.sha(&state(INITIAL), 0, &msg, DIGEST_LEN);
+    let mut node = b.sha(&tw, TAG_BYTES, &msg, DIGEST_LEN);
     for (level, sib) in sig.merkle_path.iter().enumerate() {
         let sibling = b.bytes(sib);
         let left = b.mux(epoch[level], &sibling, &node);
         let right = b.mux(epoch[level], &node, &sibling);
         let index = widen(&epoch[level + 1..], 32);
         let tail = [const_bytes(&[level as u8]), index, left, right].concat();
-        node = b.sha(mid, 64, &tail, DIGEST_LEN);
+        node = b.sha(mid, TREE_MIDSTATE_BYTES, &tail, DIGEST_LEN);
     }
     b.equal(&node, root);
 }
